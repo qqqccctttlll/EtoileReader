@@ -1,6 +1,7 @@
 # simple-reader
 
 离线单文件 Markdown 阅读器。
+
 由DeepSeek完成coding与文档编写。
 
 - 仓库源码：[simple-reader](https://github.com/qqqccctttlll/simple-reader)
