@@ -1,0 +1,2241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
+<title>阅读器</title>
+<style>
+	:root {
+		--fs-base: clamp(16px, 2.7vw, 32px);
+		--icon: calc(var(--fs-base) * 2.75);
+		--icon-bar: calc(var(--fs-base) * 1.25);
+		--icon-radius: calc(var(--fs-base) * 0.75);
+		--bg: #f7f3eb;
+		--text: #26241f;
+		--muted: #6b6455;
+		--accent: #8a5a2f;
+		--drawer-bg: #fffaf0;
+		--border: #ddd2bf;
+		--overlay: rgba(30, 25, 20, 0.35);
+		--code-bg: #eee6d6;
+		--code-inline-bg: #e6dac2;
+		--code-inline-border: rgba(138, 90, 47, 0.45);
+		--code-inline-text: #4d3823;
+		--tok-k: #8c3a1c;
+		--tok-s: #52692b;
+		--tok-c: #7b6d58;
+		--tok-n: #95571f;
+		--tok-pre: #9a6b1a;
+		--tok-fn: #2f6fa8;
+		--tok-def: #7b4fa0;
+		--tok-esc: #b4530b;
+		--sb-thumb: rgba(138, 90, 47, 0.32);
+		--sb-thumb-hover: rgba(138, 90, 47, 0.58);
+		--soft: rgba(138, 90, 47, 0.08);
+		--hover: rgba(138, 90, 47, 0.10);
+		--active: rgba(138, 90, 47, 0.16);
+	}
+	html.dark {
+		--bg: #131210;
+		--text: #d7d0c2;
+		--muted: #7b7468;
+		--accent: #c99a63;
+		--drawer-bg: #1a1815;
+		--border: #2b2722;
+		--overlay: rgba(0, 0, 0, 0.58);
+		--code-bg: #211e1a;
+		--code-inline-bg: #2f2820;
+		--code-inline-border: rgba(201, 154, 99, 0.42);
+		--code-inline-text: #e6d5bb;
+		--tok-k: #d98f6a;
+		--tok-s: #9dbd7a;
+		--tok-c: #7c7266;
+		--tok-n: #d7b06a;
+		--tok-pre: #e0b46a;
+		--tok-fn: #7fb8e0;
+		--tok-def: #b48ead;
+		--tok-esc: #e8a45a;
+		--sb-thumb: rgba(201, 154, 99, 0.30);
+		--sb-thumb-hover: rgba(201, 154, 99, 0.58);
+		--soft: rgba(201, 154, 99, 0.09);
+		--hover: rgba(201, 154, 99, 0.12);
+		--active: rgba(201, 154, 99, 0.18);
+	}
+	* {
+		box-sizing: border-box;
+		margin: 0;
+		padding: 0;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.drawer, .log-page, .toast, .menu-btn, .overlay, .icon-btn {
+		-webkit-user-select: none;
+		user-select: none;
+	}
+	html, body {
+		width: 100%;
+		min-height: 100%;
+		background: var(--bg);
+		-webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+		overflow-x: hidden;
+	}
+	body {
+		background: var(--bg);
+		color: var(--text);
+		font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+		font-size: var(--fs-base);
+		line-height: 1.95;
+		-webkit-font-smoothing: antialiased;
+		transition: background 0.3s, color 0.3s;
+	}
+	button, .doc-head, .sub-row, .caret {
+		-webkit-tap-highlight-color: transparent;
+		touch-action: manipulation;
+	}
+	.menu-btn {
+		position: fixed;
+		top: 18px;
+		left: 14px;
+		width: var(--icon);
+		height: var(--icon);
+		border: none;
+		padding: 0;
+		background: transparent;
+		cursor: pointer;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		align-items: center;
+		gap: calc(var(--fs-base) * 0.3125);
+		z-index: 30;
+		touch-action: none;
+		transition:
+			transform 0.3s cubic-bezier(0.32, 0.72, 0, 1),
+			opacity 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+	}
+	.menu-btn.hidden {
+		transform: translateY(var(--hide-y, -58px));
+		opacity: 0;
+		pointer-events: none;
+	}
+	.menu-bg {
+		position: absolute;
+		inset: 0;
+		border-radius: var(--icon-radius);
+		background: var(--drawer-bg);
+		opacity: 0.9;
+		box-shadow: 0 2px 12px rgba(0, 0, 0, 0.07);
+		backdrop-filter: blur(10px);
+		-webkit-backdrop-filter: blur(10px);
+		transition: opacity 0.28s ease, box-shadow 0.28s ease, background-color 0.3s ease;
+		pointer-events: none;
+	}
+	.menu-btn.open .menu-bg { opacity: 0; box-shadow: none; }
+	.menu-btn .bar {
+		position: relative;
+		z-index: 1;
+		display: block;
+		width: var(--icon-bar);
+		height: max(2px, calc(var(--fs-base) * 0.125));
+		background: var(--text);
+		border-radius: 2px;
+		transition: transform 0.3s, opacity 0.2s;
+	}
+	.menu-btn.open .b1 { transform: translateY(calc(var(--icon-bar) * 0.35)) rotate(45deg); }
+	.menu-btn.open .b2 { opacity: 0; }
+	.menu-btn.open .b3 { transform: translateY(calc(var(--icon-bar) * -0.35)) rotate(-45deg); }
+	.overlay {
+		position: fixed;
+		inset: 0;
+		background: var(--overlay);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.3s;
+		z-index: 20;
+	}
+	.overlay.show { opacity: 1; pointer-events: auto; }
+	.drawer {
+		position: fixed;
+		top: 0;
+		left: 0;
+		bottom: 0;
+		width: 280px;
+		max-width: 85vw;
+		background: var(--drawer-bg);
+		border-right: 1px solid var(--border);
+		transform: translateX(-100%);
+		transition:
+			transform 0.3s cubic-bezier(0.32, 0.72, 0, 1),
+			background-color 0.3s ease,
+			border-color 0.3s ease;
+		z-index: 25;
+		display: flex;
+		flex-direction: column;
+		padding-top: 76px;
+		box-shadow: 4px 0 20px rgba(0, 0, 0, 0.05);
+	}
+	.drawer.open { transform: translateX(0); }
+	.drawer { overscroll-behavior: contain; }
+	.chapter-list { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+	.log-page { overscroll-behavior: contain; }
+	.drawer-title {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 0 12px 12px 24px;
+		border-bottom: 1px solid var(--border);
+		margin-bottom: 8px;
+	}
+	.drawer-title .cap {
+		font-size: 0.75em;
+		letter-spacing: 0;
+		line-height: 1.6;
+		padding: 3px 8px;
+		margin-left: -8px;
+		color: var(--muted);
+		white-space: nowrap;
+		cursor: pointer;
+		border-radius: 6px;
+		transition: background 0.16s, color 0.16s, transform 0.12s;
+	}
+	.drawer-title .cap:active {
+		background: var(--active);
+		color: var(--accent);
+		transform: scale(0.94);
+	}
+	.title-actions {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 1px;
+	}
+	.mini-btn {
+		border: none;
+		background: transparent;
+		color: var(--muted);
+			font: inherit;
+		font-size: 0.75em;
+		letter-spacing: 0.08em;
+		padding: 3px 8px;
+		border-radius: 6px;
+		cursor: pointer;
+		transition: background 0.16s, color 0.16s, transform 0.12s;
+	}
+	.mini-btn:active {
+		background: var(--active);
+		color: var(--accent);
+		transform: scale(0.94);
+	}
+	.icon-btn {
+		position: absolute;
+		top: 18px;
+		right: 14px;
+		width: var(--icon);
+		height: var(--icon);
+		border: none;
+		background: transparent;
+		color: var(--text);
+		border-radius: var(--icon-radius);
+		cursor: pointer;
+		opacity: 0.85;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		transition: background 0.16s, opacity 0.16s, transform 0.12s;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.icon-btn:active {
+		background: var(--active);
+		opacity: 1;
+		transform: scale(0.94);
+	}
+	.icon-btn .ico {
+		position: absolute;
+		width: var(--icon-bar);
+		height: var(--icon-bar);
+		transition: opacity 0.24s ease, transform 0.24s ease;
+	}
+	.icon-btn .ico-sun {
+		opacity: 0;
+		transform: rotate(-40deg) scale(0.6);
+	}
+	.icon-btn .ico-moon {
+		opacity: 1;
+		transform: none;
+	}
+	html.dark .icon-btn .ico-moon {
+		opacity: 0;
+		transform: rotate(40deg) scale(0.6);
+	}
+	html.dark .icon-btn .ico-sun {
+		opacity: 1;
+		transform: none;
+	}
+	.chapter-list {
+		list-style: none;
+		overflow-y: auto;
+		flex: 1;
+		padding: 8px;
+	}
+	.doc-item { margin-bottom: 2px; }
+	.doc-head {
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+		padding: 11px 12px;
+		border-radius: 8px;
+		cursor: pointer;
+		font-size: 0.94em;
+		line-height: 1.5;
+		transition: background 0.15s, color 0.15s;
+	}
+	.doc-head:active { background: var(--hover); }
+	.doc-head.active {
+		background: var(--active);
+		color: var(--accent);
+		font-weight: 600;
+	}
+	.caret {
+		flex: none;
+		width: 18px;
+		font-size: 0.81em;
+		line-height: 1;
+		color: var(--muted);
+		text-align: center;
+		cursor: pointer;
+		padding: 4px 0;
+		user-select: none;
+	}
+	.doc-head.active .caret { color: var(--accent); }
+	.sub-row .caret { padding: 2px 0; }
+	.num {
+		font-size: 0.75em;
+		color: var(--muted);
+		min-width: 18px;
+		font-variant-numeric: tabular-nums;
+	}
+	.doc-head.active .num { color: var(--accent); }
+	.doc-title {
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.sub-list {
+		list-style: none;
+		overflow: hidden;
+		max-height: none;
+		transition: max-height 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+	}
+	.sub-row {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		padding: 6px 12px 6px 36px;
+		border-radius: 6px;
+		font-size: 0.84em;
+		line-height: 1.5;
+		color: var(--muted);
+		cursor: pointer;
+		transition: color 0.15s, background 0.15s;
+	}
+	.sub-row:active { background: var(--hover); }
+	.sub-row.active {
+		color: var(--accent);
+		background: var(--soft);
+	}
+	.sub-row.active .caret { color: var(--accent); }
+	.sub-text {
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.reader {
+		max-width: 720px;
+		margin: 0 auto;
+		padding: max(98px, calc(var(--icon) + 30px)) 28px 140px;
+	}
+	.content { animation: fadeIn 0.4s ease; }
+	.content.no-anim { animation: none; }
+	.content h1 {
+		font-size: 1.76em;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		margin-bottom: 10px;
+		line-height: 1.5;
+	}
+	.content p {
+		text-indent: 2em;
+		margin-bottom: 0.9em;
+		text-align: left;
+		word-break: break-word;
+	}
+	.content p:last-child { margin-bottom: 0; }
+	@keyframes fadeIn {
+		from { opacity: 0; transform: translateY(8px); }
+		to	 { opacity: 1; transform: none; }
+	}
+	.source {
+		padding: 10px 12px 14px;
+		border-bottom: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.source textarea {
+		width: 100%;
+		min-height: 74px;
+		resize: vertical;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--bg);
+		color: var(--text);
+		font: inherit;
+		font-size: 0.81em;
+		line-height: 1.6;
+		padding: 8px 10px;
+		outline: none;
+		transition: border-color 0.2s, background-color 0.3s ease, color 0.3s ease;
+	}
+	.source textarea:focus { border-color: var(--accent); }
+	.source textarea::placeholder { color: var(--muted); opacity: .8; }
+	.source-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding-left: 12px;
+	}
+	.source button { flex: none; }
+	.source button:disabled { opacity: .45; cursor: default; }
+	.source button:disabled:active { background: none; transform: none; color: var(--muted); }
+	.source .status {
+		flex: 0 0 auto;
+		min-width: 0;
+		cursor: pointer;
+		font-size: 0.75em;
+		letter-spacing: 0.08em;
+		color: var(--muted);
+		line-height: 1.5;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		padding: 3px 8px;
+		margin-left: -8px;
+		border-radius: 6px;
+		transition: background 0.16s, color 0.16s, transform 0.12s;
+	}
+	.source .status:active {
+		background: var(--active);
+		color: var(--accent);
+		transform: scale(0.94);
+	}
+	.content.md h1 {
+		margin-bottom: 26px;
+		padding-bottom: 18px;
+		border-bottom: 1px solid var(--border);
+	}
+	.content.md p { text-indent: 0; }
+	.content h2, .content h3, .content h4, .content h5, .content h6 {
+		margin: 1.7em 0 .6em;
+		font-weight: 700;
+		line-height: 1.45;
+		scroll-margin-top: 82px;
+	}
+	.content h2 { font-size: 1.41em; }
+	.content h3 { font-size: 1.23em; }
+	.content h4 { font-size: 1.12em; }
+	.content h5 { font-size: 1em; }
+	.content h6 { font-size: 0.91em; color: var(--muted); }
+	.content ul, .content ol { margin: 0 0 1em 1.6em; }
+	.content li { margin-bottom: .35em; }
+	.content img {
+		display: inline-block;
+		vertical-align: middle;
+		max-width: 100%;
+		height: auto;
+		border-radius: 6px;
+	}
+	.content p > img:only-child,
+	.content p > a:only-child > img:only-child {
+		display: block;
+		margin: 1.2em auto;
+	}
+	.content blockquote {
+		margin: 1em 0;
+		padding: .2em 0 .2em 1em;
+		border-left: 3px solid var(--border);
+		color: var(--muted);
+	}
+	.content pre,
+	.content code {
+		font-family: ui-monospace, "SF Mono", Menlo, Consolas,
+			"Sarasa Mono SC", "Noto Sans Mono CJK SC", "Source Han Mono SC", monospace;
+		font-variant-ligatures: none;
+		tab-size: 4;
+	}
+	.content .code-block { margin: 1.2em 0; }
+	.content .code-block pre { margin: 0; }
+	.content .code-lang {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		font-family: ui-monospace, "SF Mono", Menlo, Consolas,
+			"Sarasa Mono SC", "Noto Sans Mono CJK SC", "Source Han Mono SC", monospace;
+		font-size: 0.69em;
+		letter-spacing: 0.12em;
+		text-transform: lowercase;
+		color: var(--muted);
+		background: var(--soft);
+		border: 1px solid var(--border);
+		border-bottom: none;
+		border-radius: 8px 8px 0 0;
+		padding: 3px 12px;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+	.content .code-lang + pre { border-radius: 0 0 8px 8px; }
+	.content .code-lang-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+	.content .code-copy {
+		flex: none;
+		border: none;
+		background: none;
+		color: var(--muted);
+		font: inherit;
+		font-size: 0.69em;
+		letter-spacing: 0.08em;
+		padding: 1px 5px;
+		margin-right: -3px;
+		border-radius: 4px;
+		cursor: pointer;
+		-webkit-user-select: none;
+		user-select: none;
+		transition: color 0.16s, background 0.16s;
+	}
+	.content .code-copy:active { background: var(--active); color: var(--accent); }
+	.content .code-copy.done { color: var(--accent); }
+	.content pre {
+		font-size: 0.78em;
+		background: var(--code-bg);
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		padding: 12px 14px;
+		overflow-x: auto;
+		margin: 1.2em 0;
+		line-height: 1.65;
+	}
+	.content pre code {
+		background: none;
+		border: none;
+		padding: 0;
+		font-size: 1em;
+		color: inherit;
+	}
+	.content pre .token.comment,
+	.content pre .token.prolog,
+	.content pre .token.doctype,
+	.content pre .token.cdata { color: var(--tok-c); font-style: italic; }
+	.content pre .token.punctuation { color: var(--muted); }
+	.content pre .token.property,
+	.content pre .token.tag,
+	.content pre .token.boolean,
+	.content pre .token.number,
+	.content pre .token.constant,
+	.content pre .token.symbol { color: var(--tok-n); }
+	.content pre .token.selector,
+	.content pre .token.attr-name,
+	.content pre .token.string,
+	.content pre .token.char,
+	.content pre .token.builtin { color: var(--tok-s); }
+	.content pre .token.atrule,
+	.content pre .token.attr-value,
+	.content pre .token.keyword { color: var(--tok-k); }
+	.content pre .token.function { color: var(--tok-fn); }
+	.content pre .token.class-name { color: var(--accent); }
+	.content pre .token.function-definition { color: var(--tok-def); }
+	.content pre .token.escape { color: var(--tok-esc); }
+	.content pre .token.namespace { color: var(--tok-def); }
+	.content pre code.language-rust .token.macro { color: var(--tok-fn); }
+	.content pre .token.macro,
+	.content pre .token.directive { color: var(--tok-pre); }
+	.content pre .token.operator,
+	.content pre .token.entity,
+	.content pre .token.url,
+	.content pre .token.regex,
+	.content pre .token.important,
+	.content pre .token.variable { color: var(--text); }
+	.content code {
+		background: var(--code-inline-bg);
+		border: 1px solid var(--code-inline-border);
+		border-radius: 4px;
+		padding: 0 5px;
+		color: var(--code-inline-text);
+		font-size: .88em;
+	}
+	.content a {
+		color: var(--accent);
+		text-decoration: none;
+		border-bottom: 1px solid rgba(154, 107, 63, .35);
+	}
+	.content a[data-md] { cursor: pointer; }
+	.content a.img-link { border-bottom: none; }
+	.content table {
+		width: 100%;
+		border-collapse: collapse;
+		margin: 1.2em 0;
+		font-size: 0.88em;
+	}
+	.content th, .content td {
+		border: 1px solid var(--border);
+		padding: 6px 10px;
+		text-align: left;
+	}
+	.content th { background: var(--soft); }
+	.content hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+	.content .empty { color: var(--muted); font-size: 0.94em; }
+	.content .site-footer {
+		margin: 3em 0 0;
+		padding: 1.2em 0 0;
+		border-top: 1px solid var(--border);
+		font-size: 0.78em;
+		line-height: 1.9;
+		color: var(--muted);
+	}
+	.content .site-footer .footer-links { display: flex; flex-wrap: wrap; gap: 0.6em; }
+	.content .site-footer a { color: var(--accent); }
+	.content .site-footer .footer-note { margin-top: 0.5em; opacity: 0.8; }
+	.content pre,
+	.content code,
+	.content th,
+	.content blockquote { transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease; }
+	.content a { transition: color 0.3s ease, border-color 0.3s ease; }
+	.drawer-title,
+	.source,
+	.content.md h1,
+	.content td,
+	.content hr,
+	.content .code-lang,
+	.log-line { transition: border-color 0.3s ease, background-color 0.3s ease; }
+	.page-layer {
+		position: fixed;
+		inset: 0;
+		z-index: 28;
+		display: none;
+	}
+	.page-layer.show { display: block; }
+	.log-page {
+		position: absolute;
+		inset: 0;
+		display: none;
+		background: var(--bg);
+		color: var(--text);
+		padding: 84px 20px 40px;
+		overflow-y: auto;
+		font-size: 0.81em;
+		line-height: 1.7;
+		transition: background-color 0.3s, color 0.3s;
+	}
+	.log-page.show { display: block; }
+	.log-line {
+		padding: 4px 0;
+		border-bottom: 1px solid var(--border);
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+	.log-empty { color: var(--muted); }
+	.raw-page {
+		position: absolute;
+		inset: 0;
+		display: none;
+		background: var(--bg);
+		color: var(--text);
+		padding: 84px 16px 40px;
+		overflow: auto;
+		font-size: 0.78em;
+		line-height: 1.7;
+		overscroll-behavior: contain;
+		transition: background-color 0.3s, color 0.3s;
+	}
+	.raw-page.show { display: block; }
+	.raw-page pre {
+		white-space: pre-wrap;
+		word-break: break-word;
+		font-family: ui-monospace, "SF Mono", Menlo, Consolas,
+			"Sarasa Mono SC", "Noto Sans Mono CJK SC", "Source Han Mono SC", monospace;
+		font-size: 0.92em;
+		line-height: 1.65;
+		color: var(--text);
+	}
+	.source .status.loading { color: var(--accent); }
+	.toast {
+		position: fixed;
+		left: 50%;
+		bottom: 34px;
+		transform: translate(-50%, 10px);
+		max-width: 82vw;
+		padding: 8px 16px;
+		border-radius: 999px;
+		background: var(--text);
+		color: var(--bg);
+		font-size: 0.81em;
+		line-height: 1.5;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.25s, transform 0.25s;
+		z-index: 40;
+	}
+	.toast.show { opacity: 0.95; transform: translate(-50%, 0); }
+	@media (max-width: 520px) {
+		body { font-size: 16px; line-height: 1.85; }
+		.reader { padding: max(86px, calc(var(--icon) + 30px)) 20px 110px; }
+		.content h1 { font-size: 26px; }
+	}
+	@media (orientation: landscape) and (min-width: 640px) {
+		html, body { height: 100%; overflow: hidden; }
+		body {
+			display: grid;
+			grid-template-columns: 1fr 3fr 1fr;
+			grid-template-rows: auto 1fr;
+			position: relative;
+		}
+		.drawer { display: contents; }
+		.overlay { display: none !important; }
+		.source {
+			grid-column: 1;
+			grid-row: 1 / span 2;
+			border-bottom: none;
+			border-right: 1px solid var(--border);
+			padding: calc(var(--icon) + 26px) 12px 14px 24px;
+			overflow-y: auto;
+		}
+		.drawer-title {
+			grid-column: 3;
+			grid-row: 1;
+			margin-bottom: 0;
+			padding: calc(var(--icon) + 20px) 12px 10px 24px;
+			border-left: 1px solid var(--border);
+		}
+		.chapter-list {
+			grid-column: 3;
+			grid-row: 2;
+			border-left: 1px solid var(--border);
+		}
+		main.reader {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+			max-width: none;
+			margin: 0;
+			padding: 18px 16px 40px;
+			overflow-y: auto;
+			-webkit-overflow-scrolling: touch;
+			overscroll-behavior: contain;
+		}
+		main.reader .content {
+			max-width: 72ch;
+			margin: 0 auto;
+		}
+		.menu-btn {
+			position: absolute;
+			top: 14px;
+			left: calc(20% - var(--icon) - 12px);
+		}
+		.icon-btn {
+			top: 12px;
+			left: calc(80% + 14px);
+			right: auto;
+		}
+		.log-page, .raw-page {
+			left: 20%;
+			right: 20%;
+			padding-top: 18px;
+		}
+		.menu-btn .menu-bg {
+			opacity: 0 !important;
+			box-shadow: none !important;
+		}
+		.menu-btn.hidden {
+			transform: none;
+			opacity: 1;
+			pointer-events: auto;
+		}
+	}
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: var(--sb-thumb) transparent;
+	}
+	*::-webkit-scrollbar {
+		width: 10px;
+		height: 10px;
+	}
+	*::-webkit-scrollbar-track,
+	*::-webkit-scrollbar-corner {
+		background: transparent;
+	}
+	*::-webkit-scrollbar-thumb {
+		background: var(--sb-thumb);
+		border-radius: 5px;
+		border: 3px solid transparent;
+		background-clip: content-box;
+	}
+	*::-webkit-scrollbar-thumb:hover,
+	*::-webkit-scrollbar-thumb:active {
+		background: var(--sb-thumb-hover);
+		background-clip: content-box;
+	}
+</style>
+</head>
+<body>
+<button class="menu-btn" id="menuBtn" aria-label="展开目录" aria-expanded="false">
+	<span class="menu-bg"></span>
+	<span class="bar b1"></span><span class="bar b2"></span><span class="bar b3"></span>
+</button>
+<div class="overlay" id="overlay"></div>
+<nav class="drawer" id="drawer" aria-label="目录">
+	<button class="icon-btn" id="themeBtn" aria-label="切换深色模式">
+		<svg class="ico ico-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 9.6A5.2 5.2 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6Z"/></svg>
+		<svg class="ico ico-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.4v1.6M8 13v1.6M1.4 8h1.6M13 8h1.6M3.3 3.3 4.5 4.5M11.5 11.5l1.2 1.2M12.7 3.3 11.5 4.5M4.5 11.5 3.3 12.7"/></svg>
+	</button>
+	<div class="drawer-title">
+		<span class="cap" id="pickFile" title="选择本地 md 文件">目录</span>
+		<div class="title-actions">
+			<button class="mini-btn" id="toggleAll">收起</button>
+		</div>
+	</div>
+	<input type="file" id="fileInput" hidden multiple accept=".md,.markdown,.txt,.text,.log,.csv,.tsv,.ini,.cfg,.conf,.env,.properties,.toml,.lock,.json,.yaml,.yml,.xml,.html,.htm,.css,.scss,.less,.js,.mjs,.cjs,.jsx,.ts,.tsx,.py,.rb,.pl,.lua,.sh,.bash,.zsh,.c,.h,.cc,.cpp,.cxx,.hpp,.hh,.cs,.java,.kt,.kts,.swift,.go,.rs,.sql,.diff,.patch,.tex,.rst,.adoc,.gitignore,.editorconfig,text/*">
+	<div class="source">
+		<textarea id="mdInput" placeholder="Markdown 链接"></textarea>
+		<div class="source-row">
+			<div class="status" id="mdStatus" role="button">日志</div>
+			<button id="mdLoad" class="mini-btn">载入</button>
+		</div>
+	</div>
+	<ul class="chapter-list" id="chapterList"></ul>
+</nav>
+<main class="reader">
+	<article class="content" id="content"></article>
+</main>
+<div class="page-layer" id="pageLayer" aria-hidden="true">
+	<section class="log-page" id="logPage" aria-hidden="true"></section>
+	<section class="raw-page" id="rawPage" aria-hidden="true"></section>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+/* Prism.js 1.29.0 (MIT) — core + clike/javascript/typescript/c/cpp/csharp/java/python/bash/json/yaml/sql/css/markup/go/rust/lua/kotlin */
+window.Prism = { manual: true };
+var _self="undefined"!=typeof window?window:"undefined"!=typeof WorkerGlobalScope&&self instanceof WorkerGlobalScope?self:{},Prism=function(e){var n=/(?:^|\s)lang(?:uage)?-([\w-]+)(?=\s|$)/i,t=0,r={},a={manual:e.Prism&&e.Prism.manual,disableWorkerMessageHandler:e.Prism&&e.Prism.disableWorkerMessageHandler,util:{encode:function e(n){return n instanceof i?new i(n.type,e(n.content),n.alias):Array.isArray(n)?n.map(e):n.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/\u00a0/g," ")},type:function(e){return Object.prototype.toString.call(e).slice(8,-1)},objId:function(e){return e.__id||Object.defineProperty(e,"__id",{value:++t}),e.__id},clone:function e(n,t){var r,i;switch(t=t||{},a.util.type(n)){case"Object":if(i=a.util.objId(n),t[i])return t[i];for(var l in r={},t[i]=r,n)n.hasOwnProperty(l)&&(r[l]=e(n[l],t));return r;case"Array":return i=a.util.objId(n),t[i]?t[i]:(r=[],t[i]=r,n.forEach((function(n,a){r[a]=e(n,t)})),r);default:return n}},getLanguage:function(e){for(;e;){var t=n.exec(e.className);if(t)return t[1].toLowerCase();e=e.parentElement}return"none"},setLanguage:function(e,t){e.className=e.className.replace(RegExp(n,"gi"),""),e.classList.add("language-"+t)},currentScript:function(){if("undefined"==typeof document)return null;if("currentScript"in document)return document.currentScript;try{throw new Error}catch(r){var e=(/at [^(\r\n]*\((.*):[^:]+:[^:]+\)$/i.exec(r.stack)||[])[1];if(e){var n=document.getElementsByTagName("script");for(var t in n)if(n[t].src==e)return n[t]}return null}},isActive:function(e,n,t){for(var r="no-"+n;e;){var a=e.classList;if(a.contains(n))return!0;if(a.contains(r))return!1;e=e.parentElement}return!!t}},languages:{plain:r,plaintext:r,text:r,txt:r,extend:function(e,n){var t=a.util.clone(a.languages[e]);for(var r in n)t[r]=n[r];return t},insertBefore:function(e,n,t,r){var i=(r=r||a.languages)[e],l={};for(var o in i)if(i.hasOwnProperty(o)){if(o==n)for(var s in t)t.hasOwnProperty(s)&&(l[s]=t[s]);t.hasOwnProperty(o)||(l[o]=i[o])}var u=r[e];return r[e]=l,a.languages.DFS(a.languages,(function(n,t){t===u&&n!=e&&(this[n]=l)})),l},DFS:function e(n,t,r,i){i=i||{};var l=a.util.objId;for(var o in n)if(n.hasOwnProperty(o)){t.call(n,o,n[o],r||o);var s=n[o],u=a.util.type(s);"Object"!==u||i[l(s)]?"Array"!==u||i[l(s)]||(i[l(s)]=!0,e(s,t,o,i)):(i[l(s)]=!0,e(s,t,null,i))}}},plugins:{},highlightAll:function(e,n){a.highlightAllUnder(document,e,n)},highlightAllUnder:function(e,n,t){var r={callback:t,container:e,selector:'code[class*="language-"], [class*="language-"] code, code[class*="lang-"], [class*="lang-"] code'};a.hooks.run("before-highlightall",r),r.elements=Array.prototype.slice.apply(r.container.querySelectorAll(r.selector)),a.hooks.run("before-all-elements-highlight",r);for(var i,l=0;i=r.elements[l++];)a.highlightElement(i,!0===n,r.callback)},highlightElement:function(n,t,r){var i=a.util.getLanguage(n),l=a.languages[i];a.util.setLanguage(n,i);var o=n.parentElement;o&&"pre"===o.nodeName.toLowerCase()&&a.util.setLanguage(o,i);var s={element:n,language:i,grammar:l,code:n.textContent};function u(e){s.highlightedCode=e,a.hooks.run("before-insert",s),s.element.innerHTML=s.highlightedCode,a.hooks.run("after-highlight",s),a.hooks.run("complete",s),r&&r.call(s.element)}if(a.hooks.run("before-sanity-check",s),(o=s.element.parentElement)&&"pre"===o.nodeName.toLowerCase()&&!o.hasAttribute("tabindex")&&o.setAttribute("tabindex","0"),!s.code)return a.hooks.run("complete",s),void(r&&r.call(s.element));if(a.hooks.run("before-highlight",s),s.grammar)if(t&&e.Worker){var c=new Worker(a.filename);c.onmessage=function(e){u(e.data)},c.postMessage(JSON.stringify({language:s.language,code:s.code,immediateClose:!0}))}else u(a.highlight(s.code,s.grammar,s.language));else u(a.util.encode(s.code))},highlight:function(e,n,t){var r={code:e,grammar:n,language:t};if(a.hooks.run("before-tokenize",r),!r.grammar)throw new Error('The language "'+r.language+'" has no grammar.');return r.tokens=a.tokenize(r.code,r.grammar),a.hooks.run("after-tokenize",r),i.stringify(a.util.encode(r.tokens),r.language)},tokenize:function(e,n){var t=n.rest;if(t){for(var r in t)n[r]=t[r];delete n.rest}var a=new s;return u(a,a.head,e),o(e,a,n,a.head,0),function(e){for(var n=[],t=e.head.next;t!==e.tail;)n.push(t.value),t=t.next;return n}(a)},hooks:{all:{},add:function(e,n){var t=a.hooks.all;t[e]=t[e]||[],t[e].push(n)},run:function(e,n){var t=a.hooks.all[e];if(t&&t.length)for(var r,i=0;r=t[i++];)r(n)}},Token:i};function i(e,n,t,r){this.type=e,this.content=n,this.alias=t,this.length=0|(r||"").length}function l(e,n,t,r){e.lastIndex=n;var a=e.exec(t);if(a&&r&&a[1]){var i=a[1].length;a.index+=i,a[0]=a[0].slice(i)}return a}function o(e,n,t,r,s,g){for(var f in t)if(t.hasOwnProperty(f)&&t[f]){var h=t[f];h=Array.isArray(h)?h:[h];for(var d=0;d<h.length;++d){if(g&&g.cause==f+","+d)return;var v=h[d],p=v.inside,m=!!v.lookbehind,y=!!v.greedy,k=v.alias;if(y&&!v.pattern.global){var x=v.pattern.toString().match(/[imsuy]*$/)[0];v.pattern=RegExp(v.pattern.source,x+"g")}for(var b=v.pattern||v,w=r.next,A=s;w!==n.tail&&!(g&&A>=g.reach);A+=w.value.length,w=w.next){var E=w.value;if(n.length>e.length)return;if(!(E instanceof i)){var P,L=1;if(y){if(!(P=l(b,A,e,m))||P.index>=e.length)break;var S=P.index,O=P.index+P[0].length,j=A;for(j+=w.value.length;S>=j;)j+=(w=w.next).value.length;if(A=j-=w.value.length,w.value instanceof i)continue;for(var C=w;C!==n.tail&&(j<O||"string"==typeof C.value);C=C.next)L++,j+=C.value.length;L--,E=e.slice(A,j),P.index-=A}else if(!(P=l(b,0,E,m)))continue;S=P.index;var N=P[0],_=E.slice(0,S),M=E.slice(S+N.length),W=A+E.length;g&&W>g.reach&&(g.reach=W);var z=w.prev;if(_&&(z=u(n,z,_),A+=_.length),c(n,z,L),w=u(n,z,new i(f,p?a.tokenize(N,p):N,k,N)),M&&u(n,w,M),L>1){var I={cause:f+","+d,reach:W};o(e,n,t,w.prev,A,I),g&&I.reach>g.reach&&(g.reach=I.reach)}}}}}}function s(){var e={value:null,prev:null,next:null},n={value:null,prev:e,next:null};e.next=n,this.head=e,this.tail=n,this.length=0}function u(e,n,t){var r=n.next,a={value:t,prev:n,next:r};return n.next=a,r.prev=a,e.length++,a}function c(e,n,t){for(var r=n.next,a=0;a<t&&r!==e.tail;a++)r=r.next;n.next=r,r.prev=n,e.length-=a}if(e.Prism=a,i.stringify=function e(n,t){if("string"==typeof n)return n;if(Array.isArray(n)){var r="";return n.forEach((function(n){r+=e(n,t)})),r}var i={type:n.type,content:e(n.content,t),tag:"span",classes:["token",n.type],attributes:{},language:t},l=n.alias;l&&(Array.isArray(l)?Array.prototype.push.apply(i.classes,l):i.classes.push(l)),a.hooks.run("wrap",i);var o="";for(var s in i.attributes)o+=" "+s+'="'+(i.attributes[s]||"").replace(/"/g,"&quot;")+'"';return"<"+i.tag+' class="'+i.classes.join(" ")+'"'+o+">"+i.content+"</"+i.tag+">"},!e.document)return e.addEventListener?(a.disableWorkerMessageHandler||e.addEventListener("message",(function(n){var t=JSON.parse(n.data),r=t.language,i=t.code,l=t.immediateClose;e.postMessage(a.highlight(i,a.languages[r],r)),l&&e.close()}),!1),a):a;var g=a.util.currentScript();function f(){a.manual||a.highlightAll()}if(g&&(a.filename=g.src,g.hasAttribute("data-manual")&&(a.manual=!0)),!a.manual){var h=document.readyState;"loading"===h||"interactive"===h&&g&&g.defer?document.addEventListener("DOMContentLoaded",f):window.requestAnimationFrame?window.requestAnimationFrame(f):window.setTimeout(f,16)}return a}(_self);"undefined"!=typeof module&&module.exports&&(module.exports=Prism),"undefined"!=typeof global&&(global.Prism=Prism);Prism.languages.clike={comment:[{pattern:/(^|[^\\])\/\*[\s\S]*?(?:\*\/|$)/,lookbehind:!0,greedy:!0},{pattern:/(^|[^\\:])\/\/.*/,lookbehind:!0,greedy:!0}],string:{pattern:/(["'])(?:\\(?:\r\n|[\s\S])|(?!\1)[^\\\r\n])*\1/,greedy:!0},"class-name":{pattern:/(\b(?:class|extends|implements|instanceof|interface|new|trait)\s+|\bcatch\s+\()[\w.\\]+/i,lookbehind:!0,inside:{punctuation:/[.\\]/}},keyword:/\b(?:break|catch|continue|do|else|finally|for|function|if|in|instanceof|new|null|return|throw|try|while)\b/,boolean:/\b(?:false|true)\b/,function:/\b\w+(?=\()/,number:/\b0x[\da-f]+\b|(?:\b\d+(?:\.\d*)?|\B\.\d+)(?:e[+-]?\d+)?/i,operator:/[<>]=?|[!=]=?=?|--?|\+\+?|&&?|\|\|?|[?*/~^%]/,punctuation:/[{}[\];(),.:]/};Prism.languages.javascript=Prism.languages.extend("clike",{"class-name":[Prism.languages.clike["class-name"],{pattern:/(^|[^$\w\xA0-\uFFFF])(?!\s)[_$A-Z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*(?=\.(?:constructor|prototype))/,lookbehind:!0}],keyword:[{pattern:/((?:^|\})\s*)catch\b/,lookbehind:!0},{pattern:/(^|[^.]|\.\.\.\s*)\b(?:as|assert(?=\s*\{)|async(?=\s*(?:function\b|\(|[$\w\xA0-\uFFFF]|$))|await|break|case|class|const|continue|debugger|default|delete|do|else|enum|export|extends|finally(?=\s*(?:\{|$))|for|from(?=\s*(?:['"]|$))|function|(?:get|set)(?=\s*(?:[#\[$\w\xA0-\uFFFF]|$))|if|implements|import|in|instanceof|interface|let|new|null|of|package|private|protected|public|return|static|super|switch|this|throw|try|typeof|undefined|var|void|while|with|yield)\b/,lookbehind:!0}],function:/#?(?!\s)[_$a-zA-Z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*(?=\s*(?:\.\s*(?:apply|bind|call)\s*)?\()/,number:{pattern:RegExp("(^|[^\\w$])(?:NaN|Infinity|0[bB][01]+(?:_[01]+)*n?|0[oO][0-7]+(?:_[0-7]+)*n?|0[xX][\\dA-Fa-f]+(?:_[\\dA-Fa-f]+)*n?|\\d+(?:_\\d+)*n|(?:\\d+(?:_\\d+)*(?:\\.(?:\\d+(?:_\\d+)*)?)?|\\.\\d+(?:_\\d+)*)(?:[Ee][+-]?\\d+(?:_\\d+)*)?)(?![\\w$])"),lookbehind:!0},operator:/--|\+\+|\*\*=?|=>|&&=?|\|\|=?|[!=]==|<<=?|>>>?=?|[-+*/%&|^!=<>]=?|\.{3}|\?\?=?|\?\.?|[~:]/}),Prism.languages.javascript["class-name"][0].pattern=/(\b(?:class|extends|implements|instanceof|interface|new)\s+)[\w.\\]+/,Prism.languages.insertBefore("javascript","keyword",{regex:{pattern:RegExp("((?:^|[^$\\w\\xA0-\\uFFFF.\"'\\])\\s]|\\b(?:return|yield))\\s*)/(?:(?:\\[(?:[^\\]\\\\\r\n]|\\\\.)*\\]|\\\\.|[^/\\\\\\[\r\n])+/[dgimyus]{0,7}|(?:\\[(?:[^[\\]\\\\\r\n]|\\\\.|\\[(?:[^[\\]\\\\\r\n]|\\\\.|\\[(?:[^[\\]\\\\\r\n]|\\\\.)*\\])*\\])*\\]|\\\\.|[^/\\\\\\[\r\n])+/[dgimyus]{0,7}v[dgimyus]{0,7})(?=(?:\\s|/\\*(?:[^*]|\\*(?!/))*\\*/)*(?:$|[\r\n,.;:})\\]]|//))"),lookbehind:!0,greedy:!0,inside:{"regex-source":{pattern:/^(\/)[\s\S]+(?=\/[a-z]*$)/,lookbehind:!0,alias:"language-regex",inside:Prism.languages.regex},"regex-delimiter":/^\/|\/$/,"regex-flags":/^[a-z]+$/}},"function-variable":{pattern:/#?(?!\s)[_$a-zA-Z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*(?=\s*[=:]\s*(?:async\s*)?(?:\bfunction\b|(?:\((?:[^()]|\([^()]*\))*\)|(?!\s)[_$a-zA-Z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*)\s*=>))/,alias:"function"},parameter:[{pattern:/(function(?:\s+(?!\s)[_$a-zA-Z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*)?\s*\(\s*)(?!\s)(?:[^()\s]|\s+(?![\s)])|\([^()]*\))+(?=\s*\))/,lookbehind:!0,inside:Prism.languages.javascript},{pattern:/(^|[^$\w\xA0-\uFFFF])(?!\s)[_$a-z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*(?=\s*=>)/i,lookbehind:!0,inside:Prism.languages.javascript},{pattern:/(\(\s*)(?!\s)(?:[^()\s]|\s+(?![\s)])|\([^()]*\))+(?=\s*\)\s*=>)/,lookbehind:!0,inside:Prism.languages.javascript},{pattern:/((?:\b|\s|^)(?!(?:as|async|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|export|extends|finally|for|from|function|get|if|implements|import|in|instanceof|interface|let|new|null|of|package|private|protected|public|return|set|static|super|switch|this|throw|try|typeof|undefined|var|void|while|with|yield)(?![$\w\xA0-\uFFFF]))(?:(?!\s)[_$a-zA-Z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*\s*)\(\s*|\]\s*\(\s*)(?!\s)(?:[^()\s]|\s+(?![\s)])|\([^()]*\))+(?=\s*\)\s*\{)/,lookbehind:!0,inside:Prism.languages.javascript}],constant:/\b[A-Z](?:[A-Z_]|\dx?)*\b/}),Prism.languages.insertBefore("javascript","string",{hashbang:{pattern:/^#!.*/,greedy:!0,alias:"comment"},"template-string":{pattern:/`(?:\\[\s\S]|\$\{(?:[^{}]|\{(?:[^{}]|\{[^}]*\})*\})+\}|(?!\$\{)[^\\`])*`/,greedy:!0,inside:{"template-punctuation":{pattern:/^`|`$/,alias:"string"},interpolation:{pattern:/((?:^|[^\\])(?:\\{2})*)\$\{(?:[^{}]|\{(?:[^{}]|\{[^}]*\})*\})+\}/,lookbehind:!0,inside:{"interpolation-punctuation":{pattern:/^\$\{|\}$/,alias:"punctuation"},rest:Prism.languages.javascript}},string:/[\s\S]+/}},"string-property":{pattern:/((?:^|[,{])[ \t]*)(["'])(?:\\(?:\r\n|[\s\S])|(?!\2)[^\\\r\n])*\2(?=\s*:)/m,lookbehind:!0,greedy:!0,alias:"property"}}),Prism.languages.insertBefore("javascript","operator",{"literal-property":{pattern:/((?:^|[,{])[ \t]*)(?!\s)[_$a-zA-Z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*(?=\s*:)/m,lookbehind:!0,alias:"property"}}),Prism.languages.markup&&(Prism.languages.markup.tag.addInlined("script","javascript"),Prism.languages.markup.tag.addAttribute("on(?:abort|blur|change|click|composition(?:end|start|update)|dblclick|error|focus(?:in|out)?|key(?:down|up)|load|mouse(?:down|enter|leave|move|out|over|up)|reset|resize|scroll|select|slotchange|submit|unload|wheel)","javascript")),Prism.languages.js=Prism.languages.javascript;!function(e){e.languages.typescript=e.languages.extend("javascript",{"class-name":{pattern:/(\b(?:class|extends|implements|instanceof|interface|new|type)\s+)(?!keyof\b)(?!\s)[_$a-zA-Z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*(?:\s*<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>)?/,lookbehind:!0,greedy:!0,inside:null},builtin:/\b(?:Array|Function|Promise|any|boolean|console|never|number|string|symbol|unknown)\b/}),e.languages.typescript.keyword.push(/\b(?:abstract|declare|is|keyof|readonly|require)\b/,/\b(?:asserts|infer|interface|module|namespace|type)\b(?=\s*(?:[{_$a-zA-Z\xA0-\uFFFF]|$))/,/\btype\b(?=\s*(?:[\{*]|$))/),delete e.languages.typescript.parameter,delete e.languages.typescript["literal-property"];var s=e.languages.extend("typescript",{});delete s["class-name"],e.languages.typescript["class-name"].inside=s,e.languages.insertBefore("typescript","function",{decorator:{pattern:/@[$\w\xA0-\uFFFF]+/,inside:{at:{pattern:/^@/,alias:"operator"},function:/^[\s\S]+/}},"generic-function":{pattern:/#?(?!\s)[_$a-zA-Z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*\s*<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>(?=\s*\()/,greedy:!0,inside:{function:/^#?(?!\s)[_$a-zA-Z\xA0-\uFFFF](?:(?!\s)[$\w\xA0-\uFFFF])*/,generic:{pattern:/<[\s\S]+/,alias:"class-name",inside:s}}}}),e.languages.ts=e.languages.typescript}(Prism);Prism.languages.c=Prism.languages.extend("clike",{comment:{pattern:/\/\/(?:[^\r\n\\]|\\(?:\r\n?|\n|(?![\r\n])))*|\/\*[\s\S]*?(?:\*\/|$)/,greedy:!0},string:{pattern:/"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n])*"/,greedy:!0},"class-name":{pattern:/(\b(?:enum|struct)\s+(?:__attribute__\s*\(\([\s\S]*?\)\)\s*)?)\w+|\b[a-z]\w*_t\b/,lookbehind:!0},keyword:/\b(?:_Alignas|_Alignof|_Atomic|_Bool|_Complex|_Generic|_Imaginary|_Noreturn|_Static_assert|_Thread_local|__attribute__|asm|auto|break|case|char|const|continue|default|do|double|else|enum|extern|float|for|goto|if|inline|int|long|register|return|short|signed|sizeof|static|struct|switch|typedef|typeof|union|unsigned|void|volatile|while)\b/,function:/\b[a-z_]\w*(?=\s*\()/i,number:/(?:\b0x(?:[\da-f]+(?:\.[\da-f]*)?|\.[\da-f]+)(?:p[+-]?\d+)?|(?:\b\d+(?:\.\d*)?|\B\.\d+)(?:e[+-]?\d+)?)[ful]{0,4}/i,operator:/>>=?|<<=?|->|([-+&|:])\1|[?:~]|[-+*/%&|^!=<>]=?/}),Prism.languages.insertBefore("c","string",{char:{pattern:/'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n]){0,32}'/,greedy:!0}}),Prism.languages.insertBefore("c","string",{macro:{pattern:/(^[\t ]*)#\s*[a-z](?:[^\r\n\\/]|\/(?!\*)|\/\*(?:[^*]|\*(?!\/))*\*\/|\\(?:\r\n|[\s\S]))*/im,lookbehind:!0,greedy:!0,alias:"property",inside:{string:[{pattern:/^(#\s*include\s*)<[^>]+>/,lookbehind:!0},Prism.languages.c.string],char:Prism.languages.c.char,comment:Prism.languages.c.comment,"macro-name":[{pattern:/(^#\s*define\s+)\w+\b(?!\()/i,lookbehind:!0},{pattern:/(^#\s*define\s+)\w+\b(?=\()/i,lookbehind:!0,alias:"function"}],directive:{pattern:/^(#\s*)[a-z]+/,lookbehind:!0,alias:"keyword"},"directive-hash":/^#/,punctuation:/##|\\(?=[\r\n])/,expression:{pattern:/\S[\s\S]*/,inside:Prism.languages.c}}}}),Prism.languages.insertBefore("c","function",{constant:/\b(?:EOF|NULL|SEEK_CUR|SEEK_END|SEEK_SET|__DATE__|__FILE__|__LINE__|__TIMESTAMP__|__TIME__|__func__|stderr|stdin|stdout)\b/}),delete Prism.languages.c.boolean;!function(e){var t=/\b(?:alignas|alignof|asm|auto|bool|break|case|catch|char|char16_t|char32_t|char8_t|class|co_await|co_return|co_yield|compl|concept|const|const_cast|consteval|constexpr|constinit|continue|decltype|default|delete|do|double|dynamic_cast|else|enum|explicit|export|extern|final|float|for|friend|goto|if|import|inline|int|int16_t|int32_t|int64_t|int8_t|long|module|mutable|namespace|new|noexcept|nullptr|operator|override|private|protected|public|register|reinterpret_cast|requires|return|short|signed|sizeof|static|static_assert|static_cast|struct|switch|template|this|thread_local|throw|try|typedef|typeid|typename|uint16_t|uint32_t|uint64_t|uint8_t|union|unsigned|using|virtual|void|volatile|wchar_t|while)\b/,n="\\b(?!<keyword>)\\w+(?:\\s*\\.\\s*\\w+)*\\b".replace(/<keyword>/g,(function(){return t.source}));e.languages.cpp=e.languages.extend("c",{"class-name":[{pattern:RegExp("(\\b(?:class|concept|enum|struct|typename)\\s+)(?!<keyword>)\\w+".replace(/<keyword>/g,(function(){return t.source}))),lookbehind:!0},/\b[A-Z]\w*(?=\s*::\s*\w+\s*\()/,/\b[A-Z_]\w*(?=\s*::\s*~\w+\s*\()/i,/\b\w+(?=\s*<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>\s*::\s*\w+\s*\()/],keyword:t,number:{pattern:/(?:\b0b[01']+|\b0x(?:[\da-f']+(?:\.[\da-f']*)?|\.[\da-f']+)(?:p[+-]?[\d']+)?|(?:\b[\d']+(?:\.[\d']*)?|\B\.[\d']+)(?:e[+-]?[\d']+)?)[ful]{0,4}/i,greedy:!0},operator:/>>=?|<<=?|->|--|\+\+|&&|\|\||[?:~]|<=>|[-+*/%&|^!=<>]=?|\b(?:and|and_eq|bitand|bitor|not|not_eq|or|or_eq|xor|xor_eq)\b/,boolean:/\b(?:false|true)\b/}),e.languages.insertBefore("cpp","string",{module:{pattern:RegExp('(\\b(?:import|module)\\s+)(?:"(?:\\\\(?:\r\n|[^])|[^"\\\\\r\n])*"|<[^<>\r\n]*>|'+"<mod-name>(?:\\s*:\\s*<mod-name>)?|:\\s*<mod-name>".replace(/<mod-name>/g,(function(){return n}))+")"),lookbehind:!0,greedy:!0,inside:{string:/^[<"][\s\S]+/,operator:/:/,punctuation:/\./}},"raw-string":{pattern:/R"([^()\\ ]{0,16})\([\s\S]*?\)\1"/,alias:"string",greedy:!0}}),e.languages.insertBefore("cpp","keyword",{"generic-function":{pattern:/\b(?!operator\b)[a-z_]\w*\s*<(?:[^<>]|<[^<>]*>)*>(?=\s*\()/i,inside:{function:/^\w+/,generic:{pattern:/<[\s\S]+/,alias:"class-name",inside:e.languages.cpp}}}}),e.languages.insertBefore("cpp","operator",{"double-colon":{pattern:/::/,alias:"punctuation"}}),e.languages.insertBefore("cpp","class-name",{"base-clause":{pattern:/(\b(?:class|struct)\s+\w+\s*:\s*)[^;{}"'\s]+(?:\s+[^;{}"'\s]+)*(?=\s*[;{])/,lookbehind:!0,greedy:!0,inside:e.languages.extend("cpp",{})}}),e.languages.insertBefore("inside","double-colon",{"class-name":/\b[a-z_]\w*\b(?!\s*::)/i},e.languages.cpp["base-clause"])}(Prism);!function(e){function n(e,n){return e.replace(/<<(\d+)>>/g,(function(e,s){return"(?:"+n[+s]+")"}))}function s(e,s,a){return RegExp(n(e,s),a||"")}function a(e,n){for(var s=0;s<n;s++)e=e.replace(/<<self>>/g,(function(){return"(?:"+e+")"}));return e.replace(/<<self>>/g,"[^\\s\\S]")}var t="bool byte char decimal double dynamic float int long object sbyte short string uint ulong ushort var void",r="class enum interface record struct",i="add alias and ascending async await by descending from(?=\\s*(?:\\w|$)) get global group into init(?=\\s*;) join let nameof not notnull on or orderby partial remove select set unmanaged value when where with(?=\\s*{)",o="abstract as base break case catch checked const continue default delegate do else event explicit extern finally fixed for foreach goto if implicit in internal is lock namespace new null operator out override params private protected public readonly ref return sealed sizeof stackalloc static switch this throw try typeof unchecked unsafe using virtual volatile while yield";function l(e){return"\\b(?:"+e.trim().replace(/ /g,"|")+")\\b"}var d=l(r),p=RegExp(l(t+" "+r+" "+i+" "+o)),c=l(r+" "+i+" "+o),u=l(t+" "+r+" "+o),g=a("<(?:[^<>;=+\\-*/%&|^]|<<self>>)*>",2),b=a("\\((?:[^()]|<<self>>)*\\)",2),h="@?\\b[A-Za-z_]\\w*\\b",f=n("<<0>>(?:\\s*<<1>>)?",[h,g]),m=n("(?!<<0>>)<<1>>(?:\\s*\\.\\s*<<1>>)*",[c,f]),k="\\[\\s*(?:,\\s*)*\\]",y=n("<<0>>(?:\\s*(?:\\?\\s*)?<<1>>)*(?:\\s*\\?)?",[m,k]),w=n("[^,()<>[\\];=+\\-*/%&|^]|<<0>>|<<1>>|<<2>>",[g,b,k]),v=n("\\(<<0>>+(?:,<<0>>+)+\\)",[w]),x=n("(?:<<0>>|<<1>>)(?:\\s*(?:\\?\\s*)?<<2>>)*(?:\\s*\\?)?",[v,m,k]),$={keyword:p,punctuation:/[<>()?,.:[\]]/},_="'(?:[^\r\n'\\\\]|\\\\.|\\\\[Uux][\\da-fA-F]{1,8})'",B='"(?:\\\\.|[^\\\\"\r\n])*"';e.languages.csharp=e.languages.extend("clike",{string:[{pattern:s("(^|[^$\\\\])<<0>>",['@"(?:""|\\\\[^]|[^\\\\"])*"(?!")']),lookbehind:!0,greedy:!0},{pattern:s("(^|[^@$\\\\])<<0>>",[B]),lookbehind:!0,greedy:!0}],"class-name":[{pattern:s("(\\busing\\s+static\\s+)<<0>>(?=\\s*;)",[m]),lookbehind:!0,inside:$},{pattern:s("(\\busing\\s+<<0>>\\s*=\\s*)<<1>>(?=\\s*;)",[h,x]),lookbehind:!0,inside:$},{pattern:s("(\\busing\\s+)<<0>>(?=\\s*=)",[h]),lookbehind:!0},{pattern:s("(\\b<<0>>\\s+)<<1>>",[d,f]),lookbehind:!0,inside:$},{pattern:s("(\\bcatch\\s*\\(\\s*)<<0>>",[m]),lookbehind:!0,inside:$},{pattern:s("(\\bwhere\\s+)<<0>>",[h]),lookbehind:!0},{pattern:s("(\\b(?:is(?:\\s+not)?|as)\\s+)<<0>>",[y]),lookbehind:!0,inside:$},{pattern:s("\\b<<0>>(?=\\s+(?!<<1>>|with\\s*\\{)<<2>>(?:\\s*[=,;:{)\\]]|\\s+(?:in|when)\\b))",[x,u,h]),inside:$}],keyword:p,number:/(?:\b0(?:x[\da-f_]*[\da-f]|b[01_]*[01])|(?:\B\.\d+(?:_+\d+)*|\b\d+(?:_+\d+)*(?:\.\d+(?:_+\d+)*)?)(?:e[-+]?\d+(?:_+\d+)*)?)(?:[dflmu]|lu|ul)?\b/i,operator:/>>=?|<<=?|[-=]>|([-+&|])\1|~|\?\?=?|[-+*/%&|^!=<>]=?/,punctuation:/\?\.?|::|[{}[\];(),.:]/}),e.languages.insertBefore("csharp","number",{range:{pattern:/\.\./,alias:"operator"}}),e.languages.insertBefore("csharp","punctuation",{"named-parameter":{pattern:s("([(,]\\s*)<<0>>(?=\\s*:)",[h]),lookbehind:!0,alias:"punctuation"}}),e.languages.insertBefore("csharp","class-name",{namespace:{pattern:s("(\\b(?:namespace|using)\\s+)<<0>>(?:\\s*\\.\\s*<<0>>)*(?=\\s*[;{])",[h]),lookbehind:!0,inside:{punctuation:/\./}},"type-expression":{pattern:s("(\\b(?:default|sizeof|typeof)\\s*\\(\\s*(?!\\s))(?:[^()\\s]|\\s(?!\\s)|<<0>>)*(?=\\s*\\))",[b]),lookbehind:!0,alias:"class-name",inside:$},"return-type":{pattern:s("<<0>>(?=\\s+(?:<<1>>\\s*(?:=>|[({]|\\.\\s*this\\s*\\[)|this\\s*\\[))",[x,m]),inside:$,alias:"class-name"},"constructor-invocation":{pattern:s("(\\bnew\\s+)<<0>>(?=\\s*[[({])",[x]),lookbehind:!0,inside:$,alias:"class-name"},"generic-method":{pattern:s("<<0>>\\s*<<1>>(?=\\s*\\()",[h,g]),inside:{function:s("^<<0>>",[h]),generic:{pattern:RegExp(g),alias:"class-name",inside:$}}},"type-list":{pattern:s("\\b((?:<<0>>\\s+<<1>>|record\\s+<<1>>\\s*<<5>>|where\\s+<<2>>)\\s*:\\s*)(?:<<3>>|<<4>>|<<1>>\\s*<<5>>|<<6>>)(?:\\s*,\\s*(?:<<3>>|<<4>>|<<6>>))*(?=\\s*(?:where|[{;]|=>|$))",[d,f,h,x,p.source,b,"\\bnew\\s*\\(\\s*\\)"]),lookbehind:!0,inside:{"record-arguments":{pattern:s("(^(?!new\\s*\\()<<0>>\\s*)<<1>>",[f,b]),lookbehind:!0,greedy:!0,inside:e.languages.csharp},keyword:p,"class-name":{pattern:RegExp(x),greedy:!0,inside:$},punctuation:/[,()]/}},preprocessor:{pattern:/(^[\t ]*)#.*/m,lookbehind:!0,alias:"property",inside:{directive:{pattern:/(#)\b(?:define|elif|else|endif|endregion|error|if|line|nullable|pragma|region|undef|warning)\b/,lookbehind:!0,alias:"keyword"}}}});var E=B+"|"+_,R=n("/(?![*/])|//[^\r\n]*[\r\n]|/\\*(?:[^*]|\\*(?!/))*\\*/|<<0>>",[E]),z=a(n("[^\"'/()]|<<0>>|\\(<<self>>*\\)",[R]),2),S="\\b(?:assembly|event|field|method|module|param|property|return|type)\\b",j=n("<<0>>(?:\\s*\\(<<1>>*\\))?",[m,z]);e.languages.insertBefore("csharp","class-name",{attribute:{pattern:s("((?:^|[^\\s\\w>)?])\\s*\\[\\s*)(?:<<0>>\\s*:\\s*)?<<1>>(?:\\s*,\\s*<<1>>)*(?=\\s*\\])",[S,j]),lookbehind:!0,greedy:!0,inside:{target:{pattern:s("^<<0>>(?=\\s*:)",[S]),alias:"keyword"},"attribute-arguments":{pattern:s("\\(<<0>>*\\)",[z]),inside:e.languages.csharp},"class-name":{pattern:RegExp(m),inside:{punctuation:/\./}},punctuation:/[:,]/}}});var A=":[^}\r\n]+",F=a(n("[^\"'/()]|<<0>>|\\(<<self>>*\\)",[R]),2),P=n("\\{(?!\\{)(?:(?![}:])<<0>>)*<<1>>?\\}",[F,A]),U=a(n("[^\"'/()]|/(?!\\*)|/\\*(?:[^*]|\\*(?!/))*\\*/|<<0>>|\\(<<self>>*\\)",[E]),2),Z=n("\\{(?!\\{)(?:(?![}:])<<0>>)*<<1>>?\\}",[U,A]);function q(n,a){return{interpolation:{pattern:s("((?:^|[^{])(?:\\{\\{)*)<<0>>",[n]),lookbehind:!0,inside:{"format-string":{pattern:s("(^\\{(?:(?![}:])<<0>>)*)<<1>>(?=\\}$)",[a,A]),lookbehind:!0,inside:{punctuation:/^:/}},punctuation:/^\{|\}$/,expression:{pattern:/[\s\S]+/,alias:"language-csharp",inside:e.languages.csharp}}},string:/[\s\S]+/}}e.languages.insertBefore("csharp","string",{"interpolation-string":[{pattern:s('(^|[^\\\\])(?:\\$@|@\\$)"(?:""|\\\\[^]|\\{\\{|<<0>>|[^\\\\{"])*"',[P]),lookbehind:!0,greedy:!0,inside:q(P,F)},{pattern:s('(^|[^@\\\\])\\$"(?:\\\\.|\\{\\{|<<0>>|[^\\\\"{])*"',[Z]),lookbehind:!0,greedy:!0,inside:q(Z,U)}],char:{pattern:RegExp(_),greedy:!0}}),e.languages.dotnet=e.languages.cs=e.languages.csharp}(Prism);!function(e){var n=/\b(?:abstract|assert|boolean|break|byte|case|catch|char|class|const|continue|default|do|double|else|enum|exports|extends|final|finally|float|for|goto|if|implements|import|instanceof|int|interface|long|module|native|new|non-sealed|null|open|opens|package|permits|private|protected|provides|public|record(?!\s*[(){}[\]<>=%~.:,;?+\-*/&|^])|requires|return|sealed|short|static|strictfp|super|switch|synchronized|this|throw|throws|to|transient|transitive|try|uses|var|void|volatile|while|with|yield)\b/,t="(?:[a-z]\\w*\\s*\\.\\s*)*(?:[A-Z]\\w*\\s*\\.\\s*)*",s={pattern:RegExp("(^|[^\\w.])"+t+"[A-Z](?:[\\d_A-Z]*[a-z]\\w*)?\\b"),lookbehind:!0,inside:{namespace:{pattern:/^[a-z]\w*(?:\s*\.\s*[a-z]\w*)*(?:\s*\.)?/,inside:{punctuation:/\./}},punctuation:/\./}};e.languages.java=e.languages.extend("clike",{string:{pattern:/(^|[^\\])"(?:\\.|[^"\\\r\n])*"/,lookbehind:!0,greedy:!0},"class-name":[s,{pattern:RegExp("(^|[^\\w.])"+t+"[A-Z]\\w*(?=\\s+\\w+\\s*[;,=()]|\\s*(?:\\[[\\s,]*\\]\\s*)?::\\s*new\\b)"),lookbehind:!0,inside:s.inside},{pattern:RegExp("(\\b(?:class|enum|extends|implements|instanceof|interface|new|record|throws)\\s+)"+t+"[A-Z]\\w*\\b"),lookbehind:!0,inside:s.inside}],keyword:n,function:[e.languages.clike.function,{pattern:/(::\s*)[a-z_]\w*/,lookbehind:!0}],number:/\b0b[01][01_]*L?\b|\b0x(?:\.[\da-f_p+-]+|[\da-f_]+(?:\.[\da-f_p+-]+)?)\b|(?:\b\d[\d_]*(?:\.[\d_]*)?|\B\.\d[\d_]*)(?:e[+-]?\d[\d_]*)?[dfl]?/i,operator:{pattern:/(^|[^.])(?:<<=?|>>>?=?|->|--|\+\+|&&|\|\||::|[?:~]|[-+*/%&|^!=<>]=?)/m,lookbehind:!0},constant:/\b[A-Z][A-Z_\d]+\b/}),e.languages.insertBefore("java","string",{"triple-quoted-string":{pattern:/"""[ \t]*[\r\n](?:(?:"|"")?(?:\\.|[^"\\]))*"""/,greedy:!0,alias:"string"},char:{pattern:/'(?:\\.|[^'\\\r\n]){1,6}'/,greedy:!0}}),e.languages.insertBefore("java","class-name",{annotation:{pattern:/(^|[^.])@\w+(?:\s*\.\s*\w+)*/,lookbehind:!0,alias:"punctuation"},generics:{pattern:/<(?:[\w\s,.?]|&(?!&)|<(?:[\w\s,.?]|&(?!&)|<(?:[\w\s,.?]|&(?!&)|<(?:[\w\s,.?]|&(?!&))*>)*>)*>)*>/,inside:{"class-name":s,keyword:n,punctuation:/[<>(),.:]/,operator:/[?&|]/}},import:[{pattern:RegExp("(\\bimport\\s+)"+t+"(?:[A-Z]\\w*|\\*)(?=\\s*;)"),lookbehind:!0,inside:{namespace:s.inside.namespace,punctuation:/\./,operator:/\*/,"class-name":/\w+/}},{pattern:RegExp("(\\bimport\\s+static\\s+)"+t+"(?:\\w+|\\*)(?=\\s*;)"),lookbehind:!0,alias:"static",inside:{namespace:s.inside.namespace,static:/\b\w+$/,punctuation:/\./,operator:/\*/,"class-name":/\w+/}}],namespace:{pattern:RegExp("(\\b(?:exports|import(?:\\s+static)?|module|open|opens|package|provides|requires|to|transitive|uses|with)\\s+)(?!<keyword>)[a-z]\\w*(?:\\.[a-z]\\w*)*\\.?".replace(/<keyword>/g,(function(){return n.source}))),lookbehind:!0,inside:{punctuation:/\./}}})}(Prism);Prism.languages.python={comment:{pattern:/(^|[^\\])#.*/,lookbehind:!0,greedy:!0},"string-interpolation":{pattern:/(?:f|fr|rf)(?:("""|''')[\s\S]*?\1|("|')(?:\\.|(?!\2)[^\\\r\n])*\2)/i,greedy:!0,inside:{interpolation:{pattern:/((?:^|[^{])(?:\{\{)*)\{(?!\{)(?:[^{}]|\{(?!\{)(?:[^{}]|\{(?!\{)(?:[^{}])+\})+\})+\}/,lookbehind:!0,inside:{"format-spec":{pattern:/(:)[^:(){}]+(?=\}$)/,lookbehind:!0},"conversion-option":{pattern:/![sra](?=[:}]$)/,alias:"punctuation"},rest:null}},string:/[\s\S]+/}},"triple-quoted-string":{pattern:/(?:[rub]|br|rb)?("""|''')[\s\S]*?\1/i,greedy:!0,alias:"string"},string:{pattern:/(?:[rub]|br|rb)?("|')(?:\\.|(?!\1)[^\\\r\n])*\1/i,greedy:!0},function:{pattern:/((?:^|\s)def[ \t]+)[a-zA-Z_]\w*(?=\s*\()/g,lookbehind:!0},"class-name":{pattern:/(\bclass\s+)\w+/i,lookbehind:!0},decorator:{pattern:/(^[\t ]*)@\w+(?:\.\w+)*/m,lookbehind:!0,alias:["annotation","punctuation"],inside:{punctuation:/\./}},keyword:/\b(?:_(?=\s*:)|and|as|assert|async|await|break|case|class|continue|def|del|elif|else|except|exec|finally|for|from|global|if|import|in|is|lambda|match|nonlocal|not|or|pass|print|raise|return|try|while|with|yield)\b/,builtin:/\b(?:__import__|abs|all|any|apply|ascii|basestring|bin|bool|buffer|bytearray|bytes|callable|chr|classmethod|cmp|coerce|compile|complex|delattr|dict|dir|divmod|enumerate|eval|execfile|file|filter|float|format|frozenset|getattr|globals|hasattr|hash|help|hex|id|input|int|intern|isinstance|issubclass|iter|len|list|locals|long|map|max|memoryview|min|next|object|oct|open|ord|pow|property|range|raw_input|reduce|reload|repr|reversed|round|set|setattr|slice|sorted|staticmethod|str|sum|super|tuple|type|unichr|unicode|vars|xrange|zip)\b/,boolean:/\b(?:False|None|True)\b/,number:/\b0(?:b(?:_?[01])+|o(?:_?[0-7])+|x(?:_?[a-f0-9])+)\b|(?:\b\d+(?:_\d+)*(?:\.(?:\d+(?:_\d+)*)?)?|\B\.\d+(?:_\d+)*)(?:e[+-]?\d+(?:_\d+)*)?j?(?!\w)/i,operator:/[-+%=]=?|!=|:=|\*\*?=?|\/\/?=?|<[<=>]?|>[=>]?|[&|^~]/,punctuation:/[{}[\];(),.:]/},Prism.languages.python["string-interpolation"].inside.interpolation.inside.rest=Prism.languages.python,Prism.languages.py=Prism.languages.python;!function(e){var t="\\b(?:BASH|BASHOPTS|BASH_ALIASES|BASH_ARGC|BASH_ARGV|BASH_CMDS|BASH_COMPLETION_COMPAT_DIR|BASH_LINENO|BASH_REMATCH|BASH_SOURCE|BASH_VERSINFO|BASH_VERSION|COLORTERM|COLUMNS|COMP_WORDBREAKS|DBUS_SESSION_BUS_ADDRESS|DEFAULTS_PATH|DESKTOP_SESSION|DIRSTACK|DISPLAY|EUID|GDMSESSION|GDM_LANG|GNOME_KEYRING_CONTROL|GNOME_KEYRING_PID|GPG_AGENT_INFO|GROUPS|HISTCONTROL|HISTFILE|HISTFILESIZE|HISTSIZE|HOME|HOSTNAME|HOSTTYPE|IFS|INSTANCE|JOB|LANG|LANGUAGE|LC_ADDRESS|LC_ALL|LC_IDENTIFICATION|LC_MEASUREMENT|LC_MONETARY|LC_NAME|LC_NUMERIC|LC_PAPER|LC_TELEPHONE|LC_TIME|LESSCLOSE|LESSOPEN|LINES|LOGNAME|LS_COLORS|MACHTYPE|MAILCHECK|MANDATORY_PATH|NO_AT_BRIDGE|OLDPWD|OPTERR|OPTIND|ORBIT_SOCKETDIR|OSTYPE|PAPERSIZE|PATH|PIPESTATUS|PPID|PS1|PS2|PS3|PS4|PWD|RANDOM|REPLY|SECONDS|SELINUX_INIT|SESSION|SESSIONTYPE|SESSION_MANAGER|SHELL|SHELLOPTS|SHLVL|SSH_AUTH_SOCK|TERM|UID|UPSTART_EVENTS|UPSTART_INSTANCE|UPSTART_JOB|UPSTART_SESSION|USER|WINDOWID|XAUTHORITY|XDG_CONFIG_DIRS|XDG_CURRENT_DESKTOP|XDG_DATA_DIRS|XDG_GREETER_DATA_DIR|XDG_MENU_PREFIX|XDG_RUNTIME_DIR|XDG_SEAT|XDG_SEAT_PATH|XDG_SESSION_DESKTOP|XDG_SESSION_ID|XDG_SESSION_PATH|XDG_SESSION_TYPE|XDG_VTNR|XMODIFIERS)\\b",a={pattern:/(^(["']?)\w+\2)[ \t]+\S.*/,lookbehind:!0,alias:"punctuation",inside:null},n={bash:a,environment:{pattern:RegExp("\\$"+t),alias:"constant"},variable:[{pattern:/\$?\(\([\s\S]+?\)\)/,greedy:!0,inside:{variable:[{pattern:/(^\$\(\([\s\S]+)\)\)/,lookbehind:!0},/^\$\(\(/],number:/\b0x[\dA-Fa-f]+\b|(?:\b\d+(?:\.\d*)?|\B\.\d+)(?:[Ee]-?\d+)?/,operator:/--|\+\+|\*\*=?|<<=?|>>=?|&&|\|\||[=!+\-*/%<>^&|]=?|[?~:]/,punctuation:/\(\(?|\)\)?|,|;/}},{pattern:/\$\((?:\([^)]+\)|[^()])+\)|`[^`]+`/,greedy:!0,inside:{variable:/^\$\(|^`|\)$|`$/}},{pattern:/\$\{[^}]+\}/,greedy:!0,inside:{operator:/:[-=?+]?|[!\/]|##?|%%?|\^\^?|,,?/,punctuation:/[\[\]]/,environment:{pattern:RegExp("(\\{)"+t),lookbehind:!0,alias:"constant"}}},/\$(?:\w+|[#?*!@$])/],entity:/\\(?:[abceEfnrtv\\"]|O?[0-7]{1,3}|U[0-9a-fA-F]{8}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{1,2})/};e.languages.bash={shebang:{pattern:/^#!\s*\/.*/,alias:"important"},comment:{pattern:/(^|[^"{\\$])#.*/,lookbehind:!0},"function-name":[{pattern:/(\bfunction\s+)[\w-]+(?=(?:\s*\(?:\s*\))?\s*\{)/,lookbehind:!0,alias:"function"},{pattern:/\b[\w-]+(?=\s*\(\s*\)\s*\{)/,alias:"function"}],"for-or-select":{pattern:/(\b(?:for|select)\s+)\w+(?=\s+in\s)/,alias:"variable",lookbehind:!0},"assign-left":{pattern:/(^|[\s;|&]|[<>]\()\w+(?:\.\w+)*(?=\+?=)/,inside:{environment:{pattern:RegExp("(^|[\\s;|&]|[<>]\\()"+t),lookbehind:!0,alias:"constant"}},alias:"variable",lookbehind:!0},parameter:{pattern:/(^|\s)-{1,2}(?:\w+:[+-]?)?\w+(?:\.\w+)*(?=[=\s]|$)/,alias:"variable",lookbehind:!0},string:[{pattern:/((?:^|[^<])<<-?\s*)(\w+)\s[\s\S]*?(?:\r?\n|\r)\2/,lookbehind:!0,greedy:!0,inside:n},{pattern:/((?:^|[^<])<<-?\s*)(["'])(\w+)\2\s[\s\S]*?(?:\r?\n|\r)\3/,lookbehind:!0,greedy:!0,inside:{bash:a}},{pattern:/(^|[^\\](?:\\\\)*)"(?:\\[\s\S]|\$\([^)]+\)|\$(?!\()|`[^`]+`|[^"\\`$])*"/,lookbehind:!0,greedy:!0,inside:n},{pattern:/(^|[^$\\])'[^']*'/,lookbehind:!0,greedy:!0},{pattern:/\$'(?:[^'\\]|\\[\s\S])*'/,greedy:!0,inside:{entity:n.entity}}],environment:{pattern:RegExp("\\$?"+t),alias:"constant"},variable:n.variable,function:{pattern:/(^|[\s;|&]|[<>]\()(?:add|apropos|apt|apt-cache|apt-get|aptitude|aspell|automysqlbackup|awk|basename|bash|bc|bconsole|bg|bzip2|cal|cargo|cat|cfdisk|chgrp|chkconfig|chmod|chown|chroot|cksum|clear|cmp|column|comm|composer|cp|cron|crontab|csplit|curl|cut|date|dc|dd|ddrescue|debootstrap|df|diff|diff3|dig|dir|dircolors|dirname|dirs|dmesg|docker|docker-compose|du|egrep|eject|env|ethtool|expand|expect|expr|fdformat|fdisk|fg|fgrep|file|find|fmt|fold|format|free|fsck|ftp|fuser|gawk|git|gparted|grep|groupadd|groupdel|groupmod|groups|grub-mkconfig|gzip|halt|head|hg|history|host|hostname|htop|iconv|id|ifconfig|ifdown|ifup|import|install|ip|java|jobs|join|kill|killall|less|link|ln|locate|logname|logrotate|look|lpc|lpr|lprint|lprintd|lprintq|lprm|ls|lsof|lynx|make|man|mc|mdadm|mkconfig|mkdir|mke2fs|mkfifo|mkfs|mkisofs|mknod|mkswap|mmv|more|most|mount|mtools|mtr|mutt|mv|nano|nc|netstat|nice|nl|node|nohup|notify-send|npm|nslookup|op|open|parted|passwd|paste|pathchk|ping|pkill|pnpm|podman|podman-compose|popd|pr|printcap|printenv|ps|pushd|pv|quota|quotacheck|quotactl|ram|rar|rcp|reboot|remsync|rename|renice|rev|rm|rmdir|rpm|rsync|scp|screen|sdiff|sed|sendmail|seq|service|sftp|sh|shellcheck|shuf|shutdown|sleep|slocate|sort|split|ssh|stat|strace|su|sudo|sum|suspend|swapon|sync|sysctl|tac|tail|tar|tee|time|timeout|top|touch|tr|traceroute|tsort|tty|umount|uname|unexpand|uniq|units|unrar|unshar|unzip|update-grub|uptime|useradd|userdel|usermod|users|uudecode|uuencode|v|vcpkg|vdir|vi|vim|virsh|vmstat|wait|watch|wc|wget|whereis|which|who|whoami|write|xargs|xdg-open|yarn|yes|zenity|zip|zsh|zypper)(?=$|[)\s;|&])/,lookbehind:!0},keyword:{pattern:/(^|[\s;|&]|[<>]\()(?:case|do|done|elif|else|esac|fi|for|function|if|in|select|then|until|while)(?=$|[)\s;|&])/,lookbehind:!0},builtin:{pattern:/(^|[\s;|&]|[<>]\()(?:\.|:|alias|bind|break|builtin|caller|cd|command|continue|declare|echo|enable|eval|exec|exit|export|getopts|hash|help|let|local|logout|mapfile|printf|pwd|read|readarray|readonly|return|set|shift|shopt|source|test|times|trap|type|typeset|ulimit|umask|unalias|unset)(?=$|[)\s;|&])/,lookbehind:!0,alias:"class-name"},boolean:{pattern:/(^|[\s;|&]|[<>]\()(?:false|true)(?=$|[)\s;|&])/,lookbehind:!0},"file-descriptor":{pattern:/\B&\d\b/,alias:"important"},operator:{pattern:/\d?<>|>\||\+=|=[=~]?|!=?|<<[<-]?|[&\d]?>>|\d[<>]&?|[<>][&=]?|&[>&]?|\|[&|]?/,inside:{"file-descriptor":{pattern:/^\d/,alias:"important"}}},punctuation:/\$?\(\(?|\)\)?|\.\.|[{}[\];\\]/,number:{pattern:/(^|\s)(?:[1-9]\d*|0)(?:[.,]\d+)?\b/,lookbehind:!0}},a.inside=e.languages.bash;for(var s=["comment","function-name","for-or-select","assign-left","parameter","string","environment","function","keyword","builtin","boolean","file-descriptor","operator","punctuation","number"],o=n.variable[1].inside,i=0;i<s.length;i++)o[s[i]]=e.languages.bash[s[i]];e.languages.sh=e.languages.bash,e.languages.shell=e.languages.bash}(Prism);Prism.languages.json={property:{pattern:/(^|[^\\])"(?:\\.|[^\\"\r\n])*"(?=\s*:)/,lookbehind:!0,greedy:!0},string:{pattern:/(^|[^\\])"(?:\\.|[^\\"\r\n])*"(?!\s*:)/,lookbehind:!0,greedy:!0},comment:{pattern:/\/\/.*|\/\*[\s\S]*?(?:\*\/|$)/,greedy:!0},number:/-?\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b/i,punctuation:/[{}[\],]/,operator:/:/,boolean:/\b(?:false|true)\b/,null:{pattern:/\bnull\b/,alias:"keyword"}},Prism.languages.webmanifest=Prism.languages.json;!function(e){var n=/[*&][^\s[\]{},]+/,r=/!(?:<[\w\-%#;/?:@&=+$,.!~*'()[\]]+>|(?:[a-zA-Z\d-]*!)?[\w\-%#;/?:@&=+$.~*'()]+)?/,t="(?:"+r.source+"(?:[ \t]+"+n.source+")?|"+n.source+"(?:[ \t]+"+r.source+")?)",a="(?:[^\\s\\x00-\\x08\\x0e-\\x1f!\"#%&'*,\\-:>?@[\\]`{|}\\x7f-\\x84\\x86-\\x9f\\ud800-\\udfff\\ufffe\\uffff]|[?:-]<PLAIN>)(?:[ \t]*(?:(?![#:])<PLAIN>|:<PLAIN>))*".replace(/<PLAIN>/g,(function(){return"[^\\s\\x00-\\x08\\x0e-\\x1f,[\\]{}\\x7f-\\x84\\x86-\\x9f\\ud800-\\udfff\\ufffe\\uffff]"})),d="\"(?:[^\"\\\\\r\n]|\\\\.)*\"|'(?:[^'\\\\\r\n]|\\\\.)*'";function o(e,n){n=(n||"").replace(/m/g,"")+"m";var r="([:\\-,[{]\\s*(?:\\s<<prop>>[ \t]+)?)(?:<<value>>)(?=[ \t]*(?:$|,|\\]|\\}|(?:[\r\n]\\s*)?#))".replace(/<<prop>>/g,(function(){return t})).replace(/<<value>>/g,(function(){return e}));return RegExp(r,n)}e.languages.yaml={scalar:{pattern:RegExp("([\\-:]\\s*(?:\\s<<prop>>[ \t]+)?[|>])[ \t]*(?:((?:\r?\n|\r)[ \t]+)\\S[^\r\n]*(?:\\2[^\r\n]+)*)".replace(/<<prop>>/g,(function(){return t}))),lookbehind:!0,alias:"string"},comment:/#.*/,key:{pattern:RegExp("((?:^|[:\\-,[{\r\n?])[ \t]*(?:<<prop>>[ \t]+)?)<<key>>(?=\\s*:\\s)".replace(/<<prop>>/g,(function(){return t})).replace(/<<key>>/g,(function(){return"(?:"+a+"|"+d+")"}))),lookbehind:!0,greedy:!0,alias:"atrule"},directive:{pattern:/(^[ \t]*)%.+/m,lookbehind:!0,alias:"important"},datetime:{pattern:o("\\d{4}-\\d\\d?-\\d\\d?(?:[tT]|[ \t]+)\\d\\d?:\\d{2}:\\d{2}(?:\\.\\d*)?(?:[ \t]*(?:Z|[-+]\\d\\d?(?::\\d{2})?))?|\\d{4}-\\d{2}-\\d{2}|\\d\\d?:\\d{2}(?::\\d{2}(?:\\.\\d*)?)?"),lookbehind:!0,alias:"number"},boolean:{pattern:o("false|true","i"),lookbehind:!0,alias:"important"},null:{pattern:o("null|~","i"),lookbehind:!0,alias:"important"},string:{pattern:o(d),lookbehind:!0,greedy:!0},number:{pattern:o("[+-]?(?:0x[\\da-f]+|0o[0-7]+|(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?|\\.inf|\\.nan)","i"),lookbehind:!0},tag:r,important:n,punctuation:/---|[:[\]{}\-,|>?]|\.\.\./},e.languages.yml=e.languages.yaml}(Prism);Prism.languages.sql={comment:{pattern:/(^|[^\\])(?:\/\*[\s\S]*?\*\/|(?:--|\/\/|#).*)/,lookbehind:!0},variable:[{pattern:/@(["'`])(?:\\[\s\S]|(?!\1)[^\\])+\1/,greedy:!0},/@[\w.$]+/],string:{pattern:/(^|[^@\\])("|')(?:\\[\s\S]|(?!\2)[^\\]|\2\2)*\2/,greedy:!0,lookbehind:!0},identifier:{pattern:/(^|[^@\\])`(?:\\[\s\S]|[^`\\]|``)*`/,greedy:!0,lookbehind:!0,inside:{punctuation:/^`|`$/}},function:/\b(?:AVG|COUNT|FIRST|FORMAT|LAST|LCASE|LEN|MAX|MID|MIN|MOD|NOW|ROUND|SUM|UCASE)(?=\s*\()/i,keyword:/\b(?:ACTION|ADD|AFTER|ALGORITHM|ALL|ALTER|ANALYZE|ANY|APPLY|AS|ASC|AUTHORIZATION|AUTO_INCREMENT|BACKUP|BDB|BEGIN|BERKELEYDB|BIGINT|BINARY|BIT|BLOB|BOOL|BOOLEAN|BREAK|BROWSE|BTREE|BULK|BY|CALL|CASCADED?|CASE|CHAIN|CHAR(?:ACTER|SET)?|CHECK(?:POINT)?|CLOSE|CLUSTERED|COALESCE|COLLATE|COLUMNS?|COMMENT|COMMIT(?:TED)?|COMPUTE|CONNECT|CONSISTENT|CONSTRAINT|CONTAINS(?:TABLE)?|CONTINUE|CONVERT|CREATE|CROSS|CURRENT(?:_DATE|_TIME|_TIMESTAMP|_USER)?|CURSOR|CYCLE|DATA(?:BASES?)?|DATE(?:TIME)?|DAY|DBCC|DEALLOCATE|DEC|DECIMAL|DECLARE|DEFAULT|DEFINER|DELAYED|DELETE|DELIMITERS?|DENY|DESC|DESCRIBE|DETERMINISTIC|DISABLE|DISCARD|DISK|DISTINCT|DISTINCTROW|DISTRIBUTED|DO|DOUBLE|DROP|DUMMY|DUMP(?:FILE)?|DUPLICATE|ELSE(?:IF)?|ENABLE|ENCLOSED|END|ENGINE|ENUM|ERRLVL|ERRORS|ESCAPED?|EXCEPT|EXEC(?:UTE)?|EXISTS|EXIT|EXPLAIN|EXTENDED|FETCH|FIELDS|FILE|FILLFACTOR|FIRST|FIXED|FLOAT|FOLLOWING|FOR(?: EACH ROW)?|FORCE|FOREIGN|FREETEXT(?:TABLE)?|FROM|FULL|FUNCTION|GEOMETRY(?:COLLECTION)?|GLOBAL|GOTO|GRANT|GROUP|HANDLER|HASH|HAVING|HOLDLOCK|HOUR|IDENTITY(?:COL|_INSERT)?|IF|IGNORE|IMPORT|INDEX|INFILE|INNER|INNODB|INOUT|INSERT|INT|INTEGER|INTERSECT|INTERVAL|INTO|INVOKER|ISOLATION|ITERATE|JOIN|KEYS?|KILL|LANGUAGE|LAST|LEAVE|LEFT|LEVEL|LIMIT|LINENO|LINES|LINESTRING|LOAD|LOCAL|LOCK|LONG(?:BLOB|TEXT)|LOOP|MATCH(?:ED)?|MEDIUM(?:BLOB|INT|TEXT)|MERGE|MIDDLEINT|MINUTE|MODE|MODIFIES|MODIFY|MONTH|MULTI(?:LINESTRING|POINT|POLYGON)|NATIONAL|NATURAL|NCHAR|NEXT|NO|NONCLUSTERED|NULLIF|NUMERIC|OFF?|OFFSETS?|ON|OPEN(?:DATASOURCE|QUERY|ROWSET)?|OPTIMIZE|OPTION(?:ALLY)?|ORDER|OUT(?:ER|FILE)?|OVER|PARTIAL|PARTITION|PERCENT|PIVOT|PLAN|POINT|POLYGON|PRECEDING|PRECISION|PREPARE|PREV|PRIMARY|PRINT|PRIVILEGES|PROC(?:EDURE)?|PUBLIC|PURGE|QUICK|RAISERROR|READS?|REAL|RECONFIGURE|REFERENCES|RELEASE|RENAME|REPEAT(?:ABLE)?|REPLACE|REPLICATION|REQUIRE|RESIGNAL|RESTORE|RESTRICT|RETURN(?:ING|S)?|REVOKE|RIGHT|ROLLBACK|ROUTINE|ROW(?:COUNT|GUIDCOL|S)?|RTREE|RULE|SAVE(?:POINT)?|SCHEMA|SECOND|SELECT|SERIAL(?:IZABLE)?|SESSION(?:_USER)?|SET(?:USER)?|SHARE|SHOW|SHUTDOWN|SIMPLE|SMALLINT|SNAPSHOT|SOME|SONAME|SQL|START(?:ING)?|STATISTICS|STATUS|STRIPED|SYSTEM_USER|TABLES?|TABLESPACE|TEMP(?:ORARY|TABLE)?|TERMINATED|TEXT(?:SIZE)?|THEN|TIME(?:STAMP)?|TINY(?:BLOB|INT|TEXT)|TOP?|TRAN(?:SACTIONS?)?|TRIGGER|TRUNCATE|TSEQUAL|TYPES?|UNBOUNDED|UNCOMMITTED|UNDEFINED|UNION|UNIQUE|UNLOCK|UNPIVOT|UNSIGNED|UPDATE(?:TEXT)?|USAGE|USE|USER|USING|VALUES?|VAR(?:BINARY|CHAR|CHARACTER|YING)|VIEW|WAITFOR|WARNINGS|WHEN|WHERE|WHILE|WITH(?: ROLLUP|IN)?|WORK|WRITE(?:TEXT)?|YEAR)\b/i,boolean:/\b(?:FALSE|NULL|TRUE)\b/i,number:/\b0x[\da-f]+\b|\b\d+(?:\.\d*)?|\B\.\d+\b/i,operator:/[-+*\/=%^~]|&&?|\|\|?|!=?|<(?:=>?|<|>)?|>[>=]?|\b(?:AND|BETWEEN|DIV|ILIKE|IN|IS|LIKE|NOT|OR|REGEXP|RLIKE|SOUNDS LIKE|XOR)\b/i,punctuation:/[;[\]()`,.]/};!function(s){var e=/(?:"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n])*"|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n])*')/;s.languages.css={comment:/\/\*[\s\S]*?\*\//,atrule:{pattern:RegExp("@[\\w-](?:[^;{\\s\"']|\\s+(?!\\s)|"+e.source+")*?(?:;|(?=\\s*\\{))"),inside:{rule:/^@[\w-]+/,"selector-function-argument":{pattern:/(\bselector\s*\(\s*(?![\s)]))(?:[^()\s]|\s+(?![\s)])|\((?:[^()]|\([^()]*\))*\))+(?=\s*\))/,lookbehind:!0,alias:"selector"},keyword:{pattern:/(^|[^\w-])(?:and|not|only|or)(?![\w-])/,lookbehind:!0}}},url:{pattern:RegExp("\\burl\\((?:"+e.source+"|(?:[^\\\\\r\n()\"']|\\\\[^])*)\\)","i"),greedy:!0,inside:{function:/^url/i,punctuation:/^\(|\)$/,string:{pattern:RegExp("^"+e.source+"$"),alias:"url"}}},selector:{pattern:RegExp("(^|[{}\\s])[^{}\\s](?:[^{};\"'\\s]|\\s+(?![\\s{])|"+e.source+")*(?=\\s*\\{)"),lookbehind:!0},string:{pattern:e,greedy:!0},property:{pattern:/(^|[^-\w\xA0-\uFFFF])(?!\s)[-_a-z\xA0-\uFFFF](?:(?!\s)[-\w\xA0-\uFFFF])*(?=\s*:)/i,lookbehind:!0},important:/!important\b/i,function:{pattern:/(^|[^-a-z0-9])[-a-z0-9]+(?=\()/i,lookbehind:!0},punctuation:/[(){};:,]/},s.languages.css.atrule.inside.rest=s.languages.css;var t=s.languages.markup;t&&(t.tag.addInlined("style","css"),t.tag.addAttribute("style","css"))}(Prism);Prism.languages.markup={comment:{pattern:/<!--(?:(?!<!--)[\s\S])*?-->/,greedy:!0},prolog:{pattern:/<\?[\s\S]+?\?>/,greedy:!0},doctype:{pattern:/<!DOCTYPE(?:[^>"'[\]]|"[^"]*"|'[^']*')+(?:\[(?:[^<"'\]]|"[^"]*"|'[^']*'|<(?!!--)|<!--(?:[^-]|-(?!->))*-->)*\]\s*)?>/i,greedy:!0,inside:{"internal-subset":{pattern:/(^[^\[]*\[)[\s\S]+(?=\]>$)/,lookbehind:!0,greedy:!0,inside:null},string:{pattern:/"[^"]*"|'[^']*'/,greedy:!0},punctuation:/^<!|>$|[[\]]/,"doctype-tag":/^DOCTYPE/i,name:/[^\s<>'"]+/}},cdata:{pattern:/<!\[CDATA\[[\s\S]*?\]\]>/i,greedy:!0},tag:{pattern:/<\/?(?!\d)[^\s>\/=$<%]+(?:\s(?:\s*[^\s>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s'">=]+(?=[\s>]))|(?=[\s/>])))+)?\s*\/?>/,greedy:!0,inside:{tag:{pattern:/^<\/?[^\s>\/]+/,inside:{punctuation:/^<\/?/,namespace:/^[^\s>\/:]+:/}},"special-attr":[],"attr-value":{pattern:/=\s*(?:"[^"]*"|'[^']*'|[^\s'">=]+)/,inside:{punctuation:[{pattern:/^=/,alias:"attr-equals"},{pattern:/^(\s*)["']|["']$/,lookbehind:!0}]}},punctuation:/\/?>/,"attr-name":{pattern:/[^\s>\/]+/,inside:{namespace:/^[^\s>\/:]+:/}}}},entity:[{pattern:/&[\da-z]{1,8};/i,alias:"named-entity"},/&#x?[\da-f]{1,8};/i]},Prism.languages.markup.tag.inside["attr-value"].inside.entity=Prism.languages.markup.entity,Prism.languages.markup.doctype.inside["internal-subset"].inside=Prism.languages.markup,Prism.hooks.add("wrap",(function(a){"entity"===a.type&&(a.attributes.title=a.content.replace(/&amp;/,"&"))})),Object.defineProperty(Prism.languages.markup.tag,"addInlined",{value:function(a,e){var s={};s["language-"+e]={pattern:/(^<!\[CDATA\[)[\s\S]+?(?=\]\]>$)/i,lookbehind:!0,inside:Prism.languages[e]},s.cdata=/^<!\[CDATA\[|\]\]>$/i;var t={"included-cdata":{pattern:/<!\[CDATA\[[\s\S]*?\]\]>/i,inside:s}};t["language-"+e]={pattern:/[\s\S]+/,inside:Prism.languages[e]};var n={};n[a]={pattern:RegExp("(<__[^>]*>)(?:<!\\[CDATA\\[(?:[^\\]]|\\](?!\\]>))*\\]\\]>|(?!<!\\[CDATA\\[)[^])*?(?=</__>)".replace(/__/g,(function(){return a})),"i"),lookbehind:!0,greedy:!0,inside:t},Prism.languages.insertBefore("markup","cdata",n)}}),Object.defineProperty(Prism.languages.markup.tag,"addAttribute",{value:function(a,e){Prism.languages.markup.tag.inside["special-attr"].push({pattern:RegExp("(^|[\"'\\s])(?:"+a+")\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s'\">=]+(?=[\\s>]))","i"),lookbehind:!0,inside:{"attr-name":/^[^\s=]+/,"attr-value":{pattern:/=[\s\S]+/,inside:{value:{pattern:/(^=\s*(["']|(?!["'])))\S[\s\S]*(?=\2$)/,lookbehind:!0,alias:[e,"language-"+e],inside:Prism.languages[e]},punctuation:[{pattern:/^=/,alias:"attr-equals"},/"|'/]}}}})}}),Prism.languages.html=Prism.languages.markup,Prism.languages.mathml=Prism.languages.markup,Prism.languages.svg=Prism.languages.markup,Prism.languages.xml=Prism.languages.extend("markup",{}),Prism.languages.ssml=Prism.languages.xml,Prism.languages.atom=Prism.languages.xml,Prism.languages.rss=Prism.languages.xml;Prism.languages.go=Prism.languages.extend("clike",{string:{pattern:/(^|[^\\])"(?:\\.|[^"\\\r\n])*"|`[^`]*`/,lookbehind:!0,greedy:!0},keyword:/\b(?:break|case|chan|const|continue|default|defer|else|fallthrough|for|func|go(?:to)?|if|import|interface|map|package|range|return|select|struct|switch|type|var)\b/,boolean:/\b(?:_|false|iota|nil|true)\b/,number:[/\b0(?:b[01_]+|o[0-7_]+)i?\b/i,/\b0x(?:[a-f\d_]+(?:\.[a-f\d_]*)?|\.[a-f\d_]+)(?:p[+-]?\d+(?:_\d+)*)?i?(?!\w)/i,/(?:\b\d[\d_]*(?:\.[\d_]*)?|\B\.\d[\d_]*)(?:e[+-]?[\d_]+)?i?(?!\w)/i],operator:/[*\/%^!=]=?|\+[=+]?|-[=-]?|\|[=|]?|&(?:=|&|\^=?)?|>(?:>=?|=)?|<(?:<=?|=|-)?|:=|\.\.\./,builtin:/\b(?:append|bool|byte|cap|close|complex|complex(?:64|128)|copy|delete|error|float(?:32|64)|u?int(?:8|16|32|64)?|imag|len|make|new|panic|print(?:ln)?|real|recover|rune|string|uintptr)\b/}),Prism.languages.insertBefore("go","string",{char:{pattern:/'(?:\\.|[^'\\\r\n]){0,10}'/,greedy:!0}}),delete Prism.languages.go["class-name"];!function(e){for(var a="/\\*(?:[^*/]|\\*(?!/)|/(?!\\*)|<self>)*\\*/",t=0;t<2;t++)a=a.replace(/<self>/g,(function(){return a}));a=a.replace(/<self>/g,(function(){return"[^\\s\\S]"})),e.languages.rust={comment:[{pattern:RegExp("(^|[^\\\\])"+a),lookbehind:!0,greedy:!0},{pattern:/(^|[^\\:])\/\/.*/,lookbehind:!0,greedy:!0}],string:{pattern:/b?"(?:\\[\s\S]|[^\\"])*"|b?r(#*)"(?:[^"]|"(?!\1))*"\1/,greedy:!0},char:{pattern:/b?'(?:\\(?:x[0-7][\da-fA-F]|u\{(?:[\da-fA-F]_*){1,6}\}|.)|[^\\\r\n\t'])'/,greedy:!0},attribute:{pattern:/#!?\[(?:[^\[\]"]|"(?:\\[\s\S]|[^\\"])*")*\]/,greedy:!0,alias:"attr-name",inside:{string:null}},"closure-params":{pattern:/([=(,:]\s*|\bmove\s*)\|[^|]*\||\|[^|]*\|(?=\s*(?:\{|->))/,lookbehind:!0,greedy:!0,inside:{"closure-punctuation":{pattern:/^\||\|$/,alias:"punctuation"},rest:null}},"lifetime-annotation":{pattern:/'\w+/,alias:"symbol"},"fragment-specifier":{pattern:/(\$\w+:)[a-z]+/,lookbehind:!0,alias:"punctuation"},variable:/\$\w+/,"function-definition":{pattern:/(\bfn\s+)\w+/,lookbehind:!0,alias:"function"},"type-definition":{pattern:/(\b(?:enum|struct|trait|type|union)\s+)\w+/,lookbehind:!0,alias:"class-name"},"module-declaration":[{pattern:/(\b(?:crate|mod)\s+)[a-z][a-z_\d]*/,lookbehind:!0,alias:"namespace"},{pattern:/(\b(?:crate|self|super)\s*)::\s*[a-z][a-z_\d]*\b(?:\s*::(?:\s*[a-z][a-z_\d]*\s*::)*)?/,lookbehind:!0,alias:"namespace",inside:{punctuation:/::/}}],keyword:[/\b(?:Self|abstract|as|async|await|become|box|break|const|continue|crate|do|dyn|else|enum|extern|final|fn|for|if|impl|in|let|loop|macro|match|mod|move|mut|override|priv|pub|ref|return|self|static|struct|super|trait|try|type|typeof|union|unsafe|unsized|use|virtual|where|while|yield)\b/,/\b(?:bool|char|f(?:32|64)|[ui](?:8|16|32|64|128|size)|str)\b/],function:/\b[a-z_]\w*(?=\s*(?:::\s*<|\())/,macro:{pattern:/\b\w+!/,alias:"property"},constant:/\b[A-Z_][A-Z_\d]+\b/,"class-name":/\b[A-Z]\w*\b/,namespace:{pattern:/(?:\b[a-z][a-z_\d]*\s*::\s*)*\b[a-z][a-z_\d]*\s*::(?!\s*<)/,inside:{punctuation:/::/}},number:/\b(?:0x[\dA-Fa-f](?:_?[\dA-Fa-f])*|0o[0-7](?:_?[0-7])*|0b[01](?:_?[01])*|(?:(?:\d(?:_?\d)*)?\.)?\d(?:_?\d)*(?:[Ee][+-]?\d+)?)(?:_?(?:f32|f64|[iu](?:8|16|32|64|size)?))?\b/,boolean:/\b(?:false|true)\b/,punctuation:/->|\.\.=|\.{1,3}|::|[{}[\];(),:]/,operator:/[-+*\/%!^]=?|=[=>]?|&[&=]?|\|[|=]?|<<?=?|>>?=?|[@?]/},e.languages.rust["closure-params"].inside.rest=e.languages.rust,e.languages.rust.attribute.inside.string=e.languages.rust.string}(Prism);
+Prism.languages.lua={comment:/^#!.+|--(?:\[(=*)\[[\s\S]*?\]\1\]|.*)/m,string:{pattern:/(["'])(?:(?!\1)[^\\\r\n]|\\z(?:\r\n|\s)|\\(?:\r\n|[^z]))*\1|\[(=*)\[[\s\S]*?\]\2\]/,greedy:!0},number:/\b0x[a-f\d]+(?:\.[a-f\d]*)?(?:p[+-]?\d+)?\b|\b\d+(?:\.\B|(?:\.\d*)?(?:e[+-]?\d+)?\b)|\B\.\d+(?:e[+-]?\d+)?\b/i,keyword:/\b(?:and|break|do|else|elseif|end|false|for|function|goto|if|in|local|nil|not|or|repeat|return|then|true|until|while)\b/,function:/(?!\d)\w+(?=\s*(?:[({]))/,operator:[/[-+*%^&|#]|\/\/?|<[<=]?|>[>=]?|[=~]=?/,{pattern:/(^|[^.])\.\.(?!\.)/,lookbehind:!0}],punctuation:/[\[\](){},;]|\.+|:+/};
+!function(n){n.languages.kotlin=n.languages.extend("clike",{keyword:{pattern:/(^|[^.])\b(?:abstract|actual|annotation|as|break|by|catch|class|companion|const|constructor|continue|crossinline|data|do|dynamic|else|enum|expect|external|final|finally|for|fun|get|if|import|in|infix|init|inline|inner|interface|internal|is|lateinit|noinline|null|object|open|operator|out|override|package|private|protected|public|reified|return|sealed|set|super|suspend|tailrec|this|throw|to|try|typealias|val|var|vararg|when|where|while)\b/,lookbehind:!0},function:[{pattern:/(?:`[^\r\n`]+`|\b\w+)(?=\s*\()/,greedy:!0},{pattern:/(\.)(?:`[^\r\n`]+`|\w+)(?=\s*\{)/,lookbehind:!0,greedy:!0}],number:/\b(?:0[xX][\da-fA-F]+(?:_[\da-fA-F]+)*|0[bB][01]+(?:_[01]+)*|\d+(?:_\d+)*(?:\.\d+(?:_\d+)*)?(?:[eE][+-]?\d+(?:_\d+)*)?[fFL]?)\b/,operator:/\+[+=]?|-[-=>]?|==?=?|!(?:!|==?)?|[\/*%<>]=?|[?:]:?|\.\.|&&|\|\||\b(?:and|inv|or|shl|shr|ushr|xor)\b/}),delete n.languages.kotlin["class-name"];var e={"interpolation-punctuation":{pattern:/^\$\{?|\}$/,alias:"punctuation"},expression:{pattern:/[\s\S]+/,inside:n.languages.kotlin}};n.languages.insertBefore("kotlin","string",{"string-literal":[{pattern:/"""(?:[^$]|\$(?:(?!\{)|\{[^{}]*\}))*?"""/,alias:"multiline",inside:{interpolation:{pattern:/\$(?:[a-z_]\w*|\{[^{}]*\})/i,inside:e},string:/[\s\S]+/}},{pattern:/"(?:[^"\\\r\n$]|\\.|\$(?:(?!\{)|\{[^{}]*\}))*"/,alias:"singleline",inside:{interpolation:{pattern:/((?:^|[^\\])(?:\\{2})*)\$(?:[a-z_]\w*|\{[^{}]*\})/i,lookbehind:!0,inside:e},string:/[\s\S]+/}}],char:{pattern:/'(?:[^'\\\r\n]|\\(?:.|u[a-fA-F0-9]{0,4}))'/,greedy:!0}}),delete n.languages.kotlin.string,n.languages.insertBefore("kotlin","keyword",{annotation:{pattern:/\B@(?:\w+:)?(?:[A-Z]\w*|\[[^\]]+\])/,alias:"builtin"}}),n.languages.insertBefore("kotlin","function",{label:{pattern:/\b\w+@|@\w+\b/,alias:"symbol"}}),n.languages.kt=n.languages.kotlin,n.languages.kts=n.languages.kotlin}(Prism);
+</script>
+<script>
+// { title, text }
+const SEED = [];
+const docs = SEED.map(ch => ({
+	title: ch.title,
+	body: String(ch.text || '')
+		.split('\n').map(s => s.trim()).filter(Boolean)
+		.map(s => '<p>' + s + '</p>').join(''),
+	headings: [],
+	raw: ''
+}));
+let currentDoc = 0;
+const collapsed	= new Set();
+const menuBtn	= document.getElementById('menuBtn');
+const drawer		= document.getElementById('drawer');
+const overlay		= document.getElementById('overlay');
+const chapterList	= document.getElementById('chapterList');
+const content		= document.getElementById('content');
+const mdInput		= document.getElementById('mdInput');
+const mdLoad		= document.getElementById('mdLoad');
+const mdStatus	= document.getElementById('mdStatus');
+const toggleAll	= document.getElementById('toggleAll');
+const themeBtn	= document.getElementById('themeBtn');
+const toastEl		= document.getElementById('toast');
+const pickFile		= document.getElementById('pickFile');
+const logPage		= document.getElementById('logPage');
+const pageLayer	= document.getElementById('pageLayer');
+const rawPage	= document.getElementById('rawPage');
+const fileInput		= document.getElementById('fileInput');
+const menuBg		= menuBtn.querySelector('.menu-bg');
+let toastTimer = 0;
+function toast(msg, ms) {
+	toastEl.textContent = msg;
+	toastEl.classList.add('show');
+	clearTimeout(toastTimer);
+	toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms || 1800);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function setDark(on) {
+	document.documentElement.classList.toggle('dark', on);
+	themeBtn.setAttribute('aria-label', on ? '切换浅色模式' : '切换深色模式');
+	try { localStorage.setItem('reader-dark', on ? '1' : '0'); } catch (e) {}
+}
+function initTheme() {
+	let on = false;
+	try { on = localStorage.getItem('reader-dark') === '1'; } catch (e) {}
+	setDark(on);
+}
+themeBtn.addEventListener('click', () => setDark(!document.documentElement.classList.contains('dark')));
+initTheme();
+const LANDSCAPE_MQ = window.matchMedia('(orientation: landscape) and (min-width: 640px)');
+function isLandscape() { return LANDSCAPE_MQ.matches; }
+function syncLandscape() {
+	document.body.classList.toggle('landscape', isLandscape());
+	if (!isLandscape()) return;
+	menuHidden = false;
+	menuBtn.classList.remove('hidden');
+	if (!logOpen() && !rawOpen()) menuBtn.classList.remove('open');
+}
+let menuHidden = false;
+function setMenuHidden(hide) {
+	if (isLandscape()) hide = false;
+	if (menuHidden === hide) return;
+	menuHidden = hide;
+	menuBtn.classList.toggle('hidden', hide);
+}
+(function autoHideMenu() {
+	let lastY = window.scrollY || 0;
+
+	window.addEventListener('scroll', () => {
+		if (isLandscape()) return;
+		const y = window.scrollY || 0;
+		if (drawer.classList.contains('open') || logOpen()) { lastY = y; return; }
+		if (y < 40) setMenuHidden(false);
+		else if (y > lastY + 6) setMenuHidden(true);
+		else if (y < lastY - 6) setMenuHidden(false);
+		lastY = y;
+	}, { passive: true });
+	document.addEventListener('scroll', e => {
+		if (isLandscape()) return;
+		const t = e.target;
+		if (!t || t === document || t === document.documentElement) return;
+		if (drawer.contains(t) || logPage.contains(t)) return;
+		if (inHScroll(t)) {
+			setMenuHidden(true);
+			lastY = window.scrollY || 0;
+		}
+	}, true);
+})();
+const menuBars = menuBtn.querySelectorAll('.bar');
+function setIconRatio(r) {
+	if (menuBars.length < 3) return;
+	menuBars[0].style.transform = 'translateY(' + (7 * r) + 'px) rotate(' + (45 * r) + 'deg)';
+	menuBars[1].style.opacity = String(1 - r);
+	menuBars[2].style.transform = 'translateY(' + (-7 * r) + 'px) rotate(' + (-45 * r) + 'deg)';
+}
+function clearIconInline() {
+	menuBars.forEach(b => {
+		b.style.transform = '';
+		b.style.opacity = '';
+	});
+}
+function clearMenuInline() {
+	menuBtn.style.transition = '';
+	menuBtn.style.transform = '';
+	menuBtn.style.opacity = '';
+	if (menuBg) {
+		menuBg.style.transition = '';
+		menuBg.style.opacity = '';
+		menuBg.style.boxShadow = '';
+	}
+	clearIconInline();
+}
+function openDrawer() {
+	clearMenuInline();
+	setMenuHidden(false);
+	drawer.classList.add('open');
+	overlay.classList.add('show');
+	menuBtn.classList.add('open');
+	menuBtn.setAttribute('aria-expanded', 'true');
+	document.body.style.overflow = 'hidden';
+	document.documentElement.style.overflow = 'hidden';
+}
+function closeDrawer() {
+	drawer.classList.remove('open');
+	overlay.classList.remove('show');
+	menuBtn.classList.remove('open');
+	menuBtn.setAttribute('aria-expanded', 'false');
+	document.body.style.overflow = '';
+	document.documentElement.style.overflow = '';
+	clearMenuInline();
+	setMenuHidden(false);
+}
+function toggleDrawer() {
+	if (isLandscape()) return;
+	drawer.classList.contains('open') ? closeDrawer() : openDrawer();
+}
+let menuSwipeAt = 0;
+menuBtn.addEventListener('click', () => {
+	if (Date.now() - menuSwipeAt < 500) return;
+	if (isLandscape()) {
+		if (rawOpen()) { closeRaw(); return; }
+		if (logOpen()) { closeLog(); return; }
+		return;
+	}
+	if (rawOpen()) { closeRaw(); return; }
+	if (logOpen()) { closeLog(); return; }
+	toggleDrawer();
+});
+(function swipeAwayMenuBtn() {
+	const TRAVEL = 72;
+	const threshold = () => Math.max(3, Math.round(menuBtn.offsetHeight * 0.1));
+	function syncHideY() {
+		menuBtn.style.setProperty('--hide-y', (-TRAVEL) + 'px');
+	}
+	syncHideY();
+	window.addEventListener('resize', syncHideY, { passive: true });
+	let y0 = 0;
+	let last = 0;
+	let active = false;
+	let moved = false;
+	function clearInline() {
+		menuBtn.style.transition = '';
+		menuBtn.style.transform = '';
+		menuBtn.style.opacity = '';
+	}
+	menuBtn.addEventListener('touchstart', e => {
+		if (e.touches.length !== 1) { active = false; return; }
+		if (drawer.classList.contains('open') || logOpen() || rawOpen()) { active = false; return; }
+		y0 = last = e.touches[0].clientY;
+		active = true;
+		moved = false;
+	}, { passive: true });
+	menuBtn.addEventListener('touchmove', e => {
+		if (!active) return;
+		last = e.touches[0].clientY;
+		const dy = last - y0;
+		if (dy >= 0) return;
+		e.preventDefault();
+		const travel = Math.max(-TRAVEL, dy);
+		menuBtn.style.transition = 'none';
+		menuBtn.style.transform = 'translateY(' + travel + 'px)';
+		menuBtn.style.opacity = String(1 - Math.min(1, -travel / TRAVEL) * 0.8);
+		moved = true;
+	}, { passive: false });
+	menuBtn.addEventListener('touchend', () => {
+		if (!active) return;
+		active = false;
+		if (!moved) { clearInline(); return; }
+		const passed = (y0 - last) >= threshold();
+		clearInline();
+		if (passed) {
+			menuSwipeAt = Date.now();
+			setMenuHidden(true);
+		}
+	}, { passive: true });
+	menuBtn.addEventListener('touchcancel', () => {
+		active = false;
+		clearInline();
+	}, { passive: true });
+})();
+overlay.addEventListener('click', closeDrawer);
+document.addEventListener('keydown', e => {
+	if (e.key === 'Escape') closeDrawer();
+});
+drawer.addEventListener('touchmove', e => {
+	if (e.target.closest('.chapter-list, textarea, .log-page')) return;
+	e.preventDefault();
+}, { passive: false });
+function inHScroll(el) {
+	for (let n = el; n && n !== document.body; n = n.parentElement) {
+		if (n.scrollWidth > n.clientWidth + 1) {
+			const ox = getComputedStyle(n).overflowX;
+			if (ox === 'auto' || ox === 'scroll') return true;
+		}
+	}
+	return false;
+}
+(function dragDrawer() {
+	let st = null;
+
+	document.addEventListener('touchstart', e => {
+		if (e.touches.length !== 1) { st = null; return; }
+		const t = e.touches[0];
+		if (rawOpen()) { st = null; return; }
+		if (isLandscape()) { st = null; return; }
+		if (!drawer.contains(e.target) && inHScroll(e.target)) { st = null; return; }
+		st = {
+			x0: t.clientX,
+			y0: t.clientY,
+			axis: 0,
+			w: drawer.offsetWidth || 280,
+			from: drawer.classList.contains('open') ? 1 : 0,
+			offset: 0,
+			peak: 0,
+			closing: false,
+			wasHidden: menuHidden,
+			hiddenMode: menuHidden && !drawer.classList.contains('open')
+		};
+	}, { passive: true });
+	document.addEventListener('touchmove', e => {
+		if (!st) return;
+		const t = e.touches[0];
+		const dx = t.clientX - st.x0;
+		const dy = t.clientY - st.y0;
+		st.lastX = t.clientX;
+		if (!st.axis) {
+			const adx = Math.abs(dx);
+			const ady = Math.abs(dy);
+			const dist = Math.sqrt(dx * dx + dy * dy);
+			if (dist < 12) return;
+			if (adx > ady * 1.6) {
+				st.axis = 1;
+				document.documentElement.style.overflow = 'hidden';
+				document.body.style.overflow = 'hidden';
+				drawer.style.transition = 'none';
+				overlay.style.transition = 'none';
+				st.offset = st.from ? st.w : 0;
+				st.peak = st.offset;
+			} else if (ady > adx * 1.6 || dist > 30) {
+				st.axis = 2;
+				return;
+			} else {
+				return;
+			}
+		}
+		if (st.axis !== 1) return;
+		e.preventDefault();
+		let offset = (st.from ? st.w : 0) + dx;
+		offset = Math.max(0, Math.min(st.w, offset));
+		st.offset = offset;
+		if (offset > st.peak) st.peak = offset;
+		if (offset < st.peak - 12) st.closing = true;
+		drawer.style.transform = 'translateX(' + (offset - st.w) + 'px)';
+		overlay.style.opacity = String(offset / st.w);
+		overlay.classList.toggle('show', offset > 0);
+		const r = offset / st.w;
+		if (st.hiddenMode) {
+			menuBtn.style.transition = 'none';
+			menuBtn.style.transform = 'translateX(' + (offset - st.w) + 'px)';
+			menuBtn.style.opacity = String(Math.min(1, r * 1.6));
+			if (menuBg) menuBg.style.opacity = '0';
+			setIconRatio(Math.min(1, r * 2));
+		} else {
+			menuBtn.style.transform = 'none';
+			menuBtn.style.opacity = '1';
+			if (menuBg) {
+				menuBg.style.transition = 'none';
+				menuBg.style.opacity = String(0.9 * (1 - r));
+				menuBg.style.boxShadow = offset > 0 ? 'none' : '';
+			}
+			setIconRatio(r);
+		}
+	}, { passive: false });
+	document.addEventListener('touchend', () => {
+		if (!st) return;
+		const s = st;
+		st = null;
+		drawer.style.transition = '';
+		overlay.style.transition = '';
+		drawer.style.transform = '';
+		overlay.style.opacity = '';
+		if (s.axis === 1) {
+			document.documentElement.style.overflow = '';
+			document.body.style.overflow = '';
+		}
+		if (s.axis !== 1) { clearMenuInline(); return; }
+		clearMenuInline();
+		const ratio = s.offset / s.w;
+		if (ratio > 0.05 && !s.closing) {
+			openDrawer();
+		} else {
+			closeDrawer();
+			setMenuHidden(s.wasHidden);
+		}
+	}, { passive: true });
+	document.addEventListener('touchcancel', () => {
+		if (!st) return;
+		st = null;
+		document.documentElement.style.overflow = '';
+		document.body.style.overflow = '';
+		drawer.style.transition = '';
+		overlay.style.transition = '';
+		drawer.style.transform = '';
+		overlay.style.opacity = '';
+		if (menuBg) {
+			menuBg.style.transition = '';
+			menuBg.style.opacity = '';
+			menuBg.style.boxShadow = '';
+		}
+	}, { passive: true });
+})();
+function setOpen(el, open, duration, h) {
+	if (!el) return;
+	if (!duration) {
+		el.style.transitionDuration = '0ms';
+		el.style.maxHeight = open ? 'none' : '0px';
+		return;
+	}
+	el.style.overflow = 'hidden';
+	el.style.transitionDuration = duration + 'ms';
+	if (open) {
+		const target = (h != null) ? h : el.scrollHeight;
+		el.style.maxHeight = '0px';
+		void el.offsetHeight;
+		el.style.maxHeight = target + 'px';
+		el.addEventListener('transitionend', function done(ev) {
+			if (ev.propertyName !== 'max-height') return;
+			el.style.maxHeight = 'none';
+			el.removeEventListener('transitionend', done);
+		});
+	} else {
+		const start = (h != null) ? h : el.getBoundingClientRect().height;
+		el.style.maxHeight = start + 'px';
+		void el.offsetHeight;
+		el.style.maxHeight = '0px';
+	}
+}
+function makeBezier(p1x, p1y, p2x, p2y) {
+	const cx = 3 * p1x, bx = 3 * (p2x - p1x) - cx, ax = 1 - cx - bx;
+	const cy = 3 * p1y, by = 3 * (p2y - p1y) - cy, ay = 1 - cy - by;
+	const fx = t => ((ax * t + bx) * t + cx) * t;
+	const dfx = t => (3 * ax * t + 2 * bx) * t + cx;
+	const fy = t => ((ay * t + by) * t + cy) * t;
+	return function (x) {
+		let t = x;
+		for (let i = 0; i < 6; i++) {
+			const dx = fx(t) - x;
+			if (Math.abs(dx) < 1e-4) break;
+			const d = dfx(t);
+			if (Math.abs(d) < 1e-6) break;
+			t -= dx / d;
+		}
+		return fy(Math.max(0, Math.min(1, t)));
+	};
+}
+const EASE_SUB = makeBezier(0.4, 0, 0.2, 1);
+function easeScrollTo(target, duration) {
+	const list = chapterList;
+	const from = list.scrollTop;
+	const to = Math.max(0, Math.min(target, from));
+	if (from === to) return;
+	const pad = list.scrollHeight - list.clientHeight;
+	if (pad > 0) list.style.paddingBottom = pad + 'px';
+	const t0 = performance.now();
+	function step(now) {
+		const k = Math.min(1, (now - t0) / duration);
+		list.scrollTop = from + (to - from) * EASE_SUB(k);
+		if (k < 1) {
+			requestAnimationFrame(step);
+		} else {
+			list.style.paddingBottom = '';
+		}
+	}
+	requestAnimationFrame(step);
+}
+function collapseScrollToTop(duration) {
+	const list = chapterList;
+	const h0 = list.scrollHeight;
+	const start = list.scrollTop;
+	const t0 = performance.now();
+	let pad = 0;
+	function syncPad() {
+		const content = list.scrollHeight - pad;
+		const need = Math.max(0, h0 - content);
+		if (need !== pad) {
+			pad = need;
+			list.style.paddingBottom = need ? need + 'px' : '';
+		}
+	}
+	function step(now) {
+		syncPad();
+		const k = Math.min(1, (now - t0) / duration);
+		list.scrollTop = Math.max(0, start * (1 - EASE_SUB(k)));
+		if (k < 1) {
+			requestAnimationFrame(step);
+		} else {
+			list.style.paddingBottom = '';
+			list.scrollTop = 0;
+		}
+	}
+	requestAnimationFrame(step);
+}
+function anchorOnCollapse(ul, duration) {
+	const list = chapterList;
+	const start = list.scrollTop;
+	if (!start) return;
+	const listTop = list.getBoundingClientRect().top;
+	const rect = ul.getBoundingClientRect();
+	const bottom = rect.bottom - listTop + start;
+	if (bottom > start) return;
+	const shrink = rect.height;
+	if (shrink <= 0) return;
+	easeScrollTo(start - shrink, duration);
+}
+function animateOpen(el, h, dur, curve) {
+	if (h <= 0) return;
+	el.style.transitionDuration = '0ms';
+	el.style.maxHeight = '0px';
+	void el.offsetHeight;
+	const t0 = performance.now();
+	function step(now) {
+		const k = Math.min(1, (now - t0) / dur);
+		el.style.maxHeight = (h * curve(k)) + 'px';
+		if (k < 1) requestAnimationFrame(step);
+		else el.style.maxHeight = 'none';
+	}
+	requestAnimationFrame(step);
+}
+function buildTree(headings) {
+	const root = { level: 0, children: [] };
+	const stack = [root];
+	headings.forEach(h => {
+		const node = { level: h.level, text: h.text, id: h.id, children: [] };
+		while (stack.length > 1 && stack[stack.length - 1].level >= h.level) stack.pop();
+		stack[stack.length - 1].children.push(node);
+		stack.push(node);
+	});
+	return root.children;
+}
+function renderList() {
+	chapterList.innerHTML = '';
+	docs.forEach((d, di) => {
+		const docKey = 'doc:' + di;
+		const hasSub = d.headings.length > 0;
+		const isCollapsed = collapsed.has(docKey);
+		const item = document.createElement('li');
+		item.className = 'doc-item';
+		item.dataset.doc = String(di);
+		const head = document.createElement('div');
+		head.className = 'doc-head' + (di === currentDoc ? ' active' : '');
+		head.dataset.doc = String(di);
+		const caret = document.createElement('span');
+		caret.className = 'caret';
+		caret.textContent = hasSub ? (isCollapsed ? '▸' : '▾') : '';
+		const num = document.createElement('span');
+		num.className = 'num';
+		num.textContent = String(di + 1).padStart(2, '0');
+		const title = document.createElement('span');
+		title.className = 'doc-title';
+		title.textContent = d.title;
+		head.append(caret, num, title);
+		item.appendChild(head);
+		head.addEventListener('click', () => {
+			showDoc(di, false);
+			closeDrawer();
+		});
+		if (hasSub) {
+			const ul = document.createElement('ul');
+			ul.className = 'sub-list';
+			ul.dataset.level = '1';
+			renderNodes(buildTree(d.headings), di, ul);
+			item.appendChild(ul);
+			setOpen(ul, !isCollapsed, 0);
+			caret.addEventListener('click', e => {
+				e.stopPropagation();
+				const hide = toggleKey(docKey);
+				caret.textContent = hide ? '▸' : '▾';
+				if (hide) anchorOnCollapse(ul, 260);
+				setOpen(ul, !hide, 260);
+				refreshToggleAll();
+			});
+		}
+		chapterList.appendChild(item);
+	});
+	refreshToggleAll();
+}
+function renderNodes(nodes, docIndex, parentUl) {
+	nodes.forEach(h => {
+		const hasKids = h.children.length > 0;
+		const isCollapsed = collapsed.has(h.id);
+		const node = document.createElement('li');
+		node.className = 'sub-node';
+		node.dataset.hid = h.id;
+		node.dataset.level = String(h.level);
+		const row = document.createElement('div');
+		row.className = 'sub-row';
+		row.style.paddingLeft = (20 + (Math.min(h.level, 5) - 1) * 12) + 'px';
+		const caret = document.createElement('span');
+		caret.className = 'caret';
+		caret.textContent = hasKids ? (isCollapsed ? '▸' : '▾') : '';
+		const txt = document.createElement('span');
+		txt.className = 'sub-text';
+		txt.textContent = h.text;
+		row.append(caret, txt);
+		node.appendChild(row);
+		row.addEventListener('click', () => {
+			const needRender = currentDoc !== docIndex;
+			showDoc(docIndex, true);
+			closeDrawer();
+			if (needRender) {
+				requestAnimationFrame(() =>
+					requestAnimationFrame(() => scrollToAnchor(h.id)));
+			} else {
+				scrollToAnchor(h.id);
+			}
+		});
+		if (hasKids) {
+			const ul = document.createElement('ul');
+			ul.className = 'sub-list';
+			ul.dataset.level = String(h.level);
+			renderNodes(h.children, docIndex, ul);
+			node.appendChild(ul);
+			setOpen(ul, !isCollapsed, 0);
+			caret.addEventListener('click', e => {
+				e.stopPropagation();
+				const hide = toggleKey(h.id);
+				caret.textContent = hide ? '▸' : '▾';
+				if (hide) anchorOnCollapse(ul, 260);
+				setOpen(ul, !hide, 260);
+				refreshToggleAll();
+			});
+		}
+		parentUl.appendChild(node);
+	});
+}
+function toggleKey(key) {
+	if (collapsed.has(key)) { collapsed.delete(key); return false; }
+	collapsed.add(key);
+	return true;
+}
+function allKeys() {
+	const keys = [];
+	docs.forEach((d, di) => {
+		if (d.headings.length) keys.push('doc:' + di);
+		d.headings.forEach(h => keys.push(h.id));
+	});
+	return keys;
+}
+function collectGroups() {
+	const items = [];
+	chapterList.querySelectorAll('.doc-item').forEach(item => {
+		const ul = item.querySelector('.sub-list');
+		if (!ul) return;
+		items.push({
+			key: 'doc:' + item.dataset.doc,
+			el: item,
+			ul,
+			caret: item.querySelector('.doc-head .caret')
+		});
+	});
+	chapterList.querySelectorAll('.sub-node').forEach(node => {
+		const ul = node.querySelector('.sub-list');
+		if (!ul) return;
+		items.push({
+			key: node.dataset.hid,
+			el: node,
+			ul,
+			caret: node.querySelector('.sub-row .caret')
+		});
+	});
+	return items;
+}
+let batchRunning = false;
+async function runBatch(expand) {
+	if (batchRunning) return;
+	const items = collectGroups();
+	if (!items.length) return;
+	const DUR = 500;
+	batchRunning = true;
+	toggleAll.disabled = true;
+	const wasClosed = new Set(collapsed);
+	items.forEach(it => {
+		it.ul.style.transitionDuration = '0ms';
+		it.ul.style.maxHeight = 'none';
+	});
+	void chapterList.offsetHeight;
+	items.forEach(it => { it.h = it.ul.scrollHeight; });
+	items.forEach(it => {
+		if (expand) {
+			it.ul.style.maxHeight = wasClosed.has(it.key) ? '0px' : 'none';
+		} else {
+			it.ul.style.maxHeight = it.h + 'px';
+		}
+	});
+	void chapterList.offsetHeight;
+	items.forEach(it => {
+		if (expand) collapsed.delete(it.key);
+		else collapsed.add(it.key);
+	});
+	const animating = new Set();
+	items.forEach(it => { if (wasClosed.has(it.key)) animating.add(it.key); });
+	const keyOfBox = box => box.classList.contains('doc-item')
+		? 'doc:' + box.dataset.doc
+		: box.dataset.hid;
+	const stageOf = it => {
+		let stage = 1;
+		let node = it.el.parentElement;
+		while (node && node !== chapterList) {
+			const box = node.closest('.doc-item, .sub-node');
+			if (!box) break;
+			if (animating.has(keyOfBox(box))) stage++;
+			node = box.parentElement;
+		}
+		return stage;
+	};
+	const stages = new Map();
+	items.forEach(it => {
+		const st = expand ? stageOf(it) : 1;
+		if (!stages.has(st)) stages.set(st, []);
+		stages.get(st).push(it);
+	});
+	const stageKeys = Array.from(stages.keys()).sort((a, b) => a - b);
+	let total = DUR;
+	if (expand) {
+		stageKeys.forEach(st => {
+			if (st === 1) return;
+			stages.get(st).forEach(it => {
+				if (it.caret) it.caret.textContent = '▾';
+				it.ul.style.transitionDuration = '0ms';
+				it.ul.style.maxHeight = 'none';
+			});
+		});
+		(stages.get(1) || []).forEach(it => {
+			if (it.caret) it.caret.textContent = '▾';
+			if (!wasClosed.has(it.key)) return;
+			animateOpen(it.ul, it.h, DUR, EASE_SUB);
+		});
+	} else {
+		const topItems = items.filter(it => !it.el.parentElement.closest('.doc-item, .sub-node'));
+		const restItems = items.filter(it => topItems.indexOf(it) < 0);
+		const SCROLL_DUR = 450;
+		collapseScrollToTop(SCROLL_DUR);
+		topItems.forEach(it => {
+			if (it.caret) it.caret.textContent = '▸';
+			setOpen(it.ul, false, DUR, it.h);
+		});
+		setTimeout(() => {
+			restItems.forEach(it => {
+				if (it.caret) it.caret.textContent = '▸';
+				setOpen(it.ul, false, 0);
+			});
+		}, DUR + 10);
+		total = Math.max(DUR, SCROLL_DUR) + 40;
+	}
+	refreshToggleAll();
+	await sleep(total + 20);
+	toggleAll.disabled = false;
+	batchRunning = false;
+	refreshToggleAll();
+}
+function refreshToggleAll() {
+	const keys = allKeys();
+	toggleAll.style.display = keys.length ? '' : 'none';
+	toggleAll.textContent = (keys.length && collapsed.size === 0) ? '收起' : '展开';
+}
+toggleAll.addEventListener('click', () => {
+	if (!allKeys().length) return;
+	runBatch(collapsed.size !== 0);
+});
+function markActive(di) {
+	chapterList.querySelectorAll('.doc-head').forEach(h => {
+		h.classList.toggle('active', h.dataset.doc === String(di));
+	});
+}
+function scrollToAnchor(id) {
+	const el = document.getElementById(id);
+	if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+let spyLastId = '';
+let spyRaf = 0;
+function updateSpy() {
+	spyRaf = 0;
+	if (!docs.length) return;
+	const box = isLandscape() ? content.parentElement : null;
+	const line = (box ? box.getBoundingClientRect().top : 0) + 120;
+	let cur = '';
+	const hs = content.querySelectorAll('h1, h2, h3, h4, h5, h6');
+	for (let i = 0; i < hs.length; i++) {
+		const el = hs[i];
+		if (!el.id) continue;
+		if (el.getBoundingClientRect().top <= line) cur = el.id;
+		else break;
+	}
+	if (cur === spyLastId) return;
+	spyLastId = cur;
+	chapterList.querySelectorAll('.sub-row.active')
+		.forEach(r => r.classList.remove('active'));
+	if (!cur) return;
+	const row = chapterList.querySelector('.sub-node[data-hid="' + cur + '"] > .sub-row');
+	if (row) row.classList.add('active');
+}
+function tickSpy() {
+	if (spyRaf) return;
+	spyRaf = requestAnimationFrame(updateSpy);
+}
+function refreshSpy() {
+	spyLastId = '';
+	tickSpy();
+}
+window.addEventListener('scroll', tickSpy, { passive: true });
+window.addEventListener('resize', tickSpy, { passive: true });
+document.addEventListener('scroll', e => {
+	if (!e.target || e.target === document || e.target === document.documentElement) return;
+	if (content.parentElement && content.parentElement.contains(e.target)) tickSpy();
+}, true);
+function showDoc(di, keepScroll) {
+	if (!docs.length) { showEmpty(); return; }
+	currentDoc = di;
+	const d = docs[di];
+	document.title = d.title || '阅读器';
+	content.classList.add('md');
+	content.innerHTML = '<h1>' + (d.titleHtml || esc(d.title)) + '</h1>' + d.body;
+	content.classList.add('no-anim');
+	void content.offsetWidth;
+	content.classList.remove('no-anim');
+	markActive(di);
+	refreshSpy();
+	if (!keepScroll) {
+		const box = content.parentElement;
+		if (isLandscape() && box) box.scrollTo({ top: 0, behavior: 'smooth' });
+		else window.scrollTo({ top: 0, behavior: 'smooth' });
+	}
+}
+function showEmpty() {
+	document.title = '阅读器';
+	content.classList.add('md');
+	content.innerHTML =
+		'<h1>帮助文档</h1>' +
+		'<p class="empty">面向用户的快速上手指南</p>' +
+		'<h2>呼出目录</h2>' +
+		'<ul>' +
+			'<li>点击左上角目录键以呼出目录</li>' +
+			'<li>或向右滑动以呼出目录</li>' +
+			'<li>横屏时目录默认打开</li>' +
+		'</ul>' +
+		'<h2>载入文档</h2>' +
+		'<ul>' +
+			'<li>将文本链接写进输入框，每行一个，输入完成后点击<code>载入</code>以进行加载</li>' +
+			'<li>支持GitHub的<code>/blob/</code>链接，自动替换为<code>raw</code>地址</li>' +
+			'<li>也可以点击<code>目录</code>以选择本地文件</li>' +
+		'</ul>' +
+		'<h2>原始文本查看</h2>' +
+		'<ul>' +
+			'<li>点击正文顶部上方空白处以查看当前文档原始文本</li>' +
+			'<li>再次点击以退出原始文本查看</li>' +
+		'</ul>' +
+		'<p class="empty">md是世界上最好用的文档类型！</p>' +
+		'<footer class="site-footer">' +
+			'<div>阅读器 · AGPL-3.0-only · 2026</div>' +
+			'<p class="footer-note">代码高亮基于 Prism.js 1.29.0 (MIT License)</p>' +
+			'<div class="footer-links">' +
+				'<div>项目地址：</div>' +
+				'<a href="https://github.com/qqqccctttlll/EtoileReader" target="_blank" rel="noopener">EtoileReader</a>' +
+			'</div>' +
+		'</footer>';
+}
+function esc(s) {
+	return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function toRaw(u) {
+	u = String(u).trim();
+	const m = u.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/);
+	if (m) {
+		return 'https://raw.githubusercontent.com/' +
+			m[1] + '/' + m[2] + '/' + m[3] + '/' + m[4];
+	}
+	return u;
+}
+function srcLabel(raw) {
+	const m = raw.match(/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\//);
+	return m ? m[1] + '/' + m[2] : raw;
+}
+function absUrl(u, base) {
+	if (/^(https?:|data:|#|\/\/)/i.test(u)) return u;
+	return base + u.replace(/^\.\//, '');
+}
+function isMdUrl(u) {
+	return /\.(md|markdown)(\?|#|$)/i.test(String(u));
+}
+function inline(s, base) {
+	const code = [];
+	s = s.replace(/`([^`]+)`/g, (m, c) => {
+		code.push(c);
+		return '\u0001' + (code.length - 1) + '\u0001';
+	});
+	s = esc(s);
+	s = s.replace(/\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]*)\)/g, (m, a, img, href) => {
+		const inner = '<img src="' + absUrl(img, base) + '" alt="' + a + '" loading="lazy">';
+		if (!href) return inner;
+		return '<a class="img-link" href="' + absUrl(href, base) + '" target="_blank" rel="noopener">' + inner + '</a>';
+	});
+	s = s.replace(/!\[([^\]]*)\]\(([^)\s]*)(?:\s+"[^"]*")?\)/g, (m, a, u) =>
+		u ? '<img src="' + absUrl(u, base) + '" alt="' + a + '" loading="lazy">' : a);
+	s = s.replace(/\[([^\]]+)\]\(([^)\s]*)(?:\s+"[^"]*")?\)/g, (m, t, u) => {
+		if (!u) return t;
+		const full = absUrl(u, base);
+		const extra = isMdUrl(full) ? ' data-md="1"' : '';
+		return '<a href="' + full + '" target="_blank" rel="noopener"' + extra + '>' + t + '</a>';
+	});
+	s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+	s = s.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
+	s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+	s = s.replace(/\u0001(\d+)\u0001/g, (m, i) => '<code>' + esc(code[+i]) + '</code>');
+	return s;
+}
+const LANG_MAP = {
+	rs: 'rust', rust: 'rust',
+	kt: 'kotlin', kts: 'kotlin',
+	'sc#': 'csharp',
+	jsx: 'javascript', tsx: 'typescript',
+	txt: 'plain', text: 'plain',
+	vue: 'markup', svg: 'markup', xml: 'markup', htm: 'markup', ssml: 'markup',
+	less: 'css', scss: 'css', sass: 'css',
+	shell: 'bash', zsh: 'bash', fish: 'bash',
+	mts: 'typescript', mjs: 'javascript', cjs: 'javascript',
+	hpp: 'cpp', hxx: 'cpp', hh: 'cpp',
+	cc: 'cpp', cxx: 'cpp', h: 'c',
+	cs: 'csharp', java: 'java', swift: 'java',
+	go: 'go', py: 'python', rb: 'python', pl: 'python', lua: 'lua',
+	json: 'json', yml: 'yaml', yaml: 'yaml',
+	sql: 'sql', css: 'css',
+	html: 'markup', csharp: 'csharp'
+};
+function normLang(lang) {
+	const k = String(lang || '').toLowerCase();
+	return LANG_MAP[k] || k;
+}
+(function markFunctionDefinitions() {
+	if (!window.Prism) return;
+	const langs = ['c', 'cpp', 'cs', 'java', 'go', 'rust', 'javascript', 'typescript', 'kotlin'];
+	const defPattern = /(^|[^\w$])(?!(?:if|for|while|switch|catch|return|new|sizeof|do|else)\b)[A-Za-z_$][\w$]*(?=\s*\([^()\n]{0,120}\)\s*(?:\{|=>|:|\s*$))/;
+	for (const l of langs) {
+		if (!Prism.languages[l]) continue;
+		Prism.languages.insertBefore(l, 'function', {
+			'function-definition': { pattern: defPattern, lookbehind: true, alias: 'function' }
+		});
+	}
+	if (Prism.languages.python) {
+		Prism.languages.insertBefore('python', 'function', {
+			'function-definition': {
+				pattern: /(\bdef\s+)[A-Za-z_]\w*/,
+				lookbehind: true,
+				alias: 'function'
+			}
+		});
+	}
+})();
+Prism.hooks.add('wrap', env => {
+	if (env.type !== 'string' && env.type !== 'char') return;
+	if (!env.content || env.content.indexOf('<') >= 0) return;
+	env.content = env.content.replace(
+		/\\(?:\\|["'`nrtbfv0]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|u\{[0-9a-fA-F]+\})/g,
+		m => '<span class="token escape">' + m + '</span>'
+	);
+});
+function highlight(code, lang) {
+	const key = normLang(lang);
+	const grammar = (window.Prism && Prism.languages[key]) || null;
+	if (!grammar) return esc(code);
+	try {
+		return Prism.highlight(code, grammar, key);
+	} catch (e) {
+		return esc(code);
+	}
+}
+const MD_EXT = /^(md|markdown|mdown|mkd|mkdn|mdx)$/;
+const TEXT_EXT = /^(txt|text|log|csv|tsv|ini|cfg|conf|env|properties|toml|lock|diff|patch|tex|rst|adoc|gitignore|editorconfig)$/;
+function isTextFile(name) {
+	const ext = String(name || '').split('.').pop().toLowerCase();
+	return TEXT_EXT.test(ext);
+}
+function codeLangOf(name) {
+	const str = String(name || '');
+	if (str.lastIndexOf('.') < 0) return '';
+	const ext = str.split('.').pop().toLowerCase();
+	if (!ext || MD_EXT.test(ext)) return '';
+	const lang = normLang(ext);
+	return (window.Prism && Prism.languages[lang]) ? lang : '';
+}
+function codeBlockHtml(code, lang) {
+	const label = lang ? String(lang).toLowerCase() : '';
+	const key = label ? normLang(label) : '';
+	return '<div class="code-block">' +
+		'<div class="code-lang">' +
+			'<span class="code-lang-name">' + esc(label) + '</span>' +
+			'<button type="button" class="code-copy">复制</button>' +
+		'</div>' +
+		'<pre><code' + (key ? ' class="language-' + key + '"' : '') + '>' +
+		highlight(code, label) + '</code></pre></div>';
+}
+function codeToDoc(text, lang, title, base, canonRaw) {
+	const name = title || String(lang || 'code').toUpperCase();
+	return {
+		title: name,
+		titleHtml: esc(name),
+		body: codeBlockHtml(text, lang),
+		headings: [],
+		raw: canonRaw || base || ('code:' + name + ':' + Date.now()),
+		source: text
+	};
+}
+let docSeq = 0;
+function mdToDoc(md, raw, label, canonRaw) {
+	const base = raw.slice(0, raw.lastIndexOf('/') + 1);
+	const lines = md.replace(/\r\n?/g, '\n').split('\n');
+	const out = [];
+	const headings = [];
+	const docId = 'd' + (docSeq++);
+	let hCount = 0;
+	let title = '';
+	let titleHtml = '';
+	let i = 0;
+	let list = null;
+	const closeList = () => {
+		if (list) { out.push('</' + list + '>'); list = null; }
+	};
+	while (i < lines.length) {
+		const line = lines[i];
+		const fence = line.match(/^(\s*)(`{3,}|~{3,})(.*)$/);
+		if (fence) {
+			const indent = fence[1].length;
+			const marker = fence[2][0];
+			const len = fence[2].length;
+			const info = (fence[3].trim().split(/\s+/)[0] || '').toLowerCase();
+			const closeRe = new RegExp('^\\s*' + (marker === '`' ? '`' : '~') + '{' + len + ',}\\s*$');
+			const buf = [];
+			i++;
+			while (i < lines.length) {
+				if (closeRe.test(lines[i])) { i++; break; }
+				const l = lines[i];
+				let cut = 0;
+				while (cut < indent && l[cut] === ' ') cut++;
+				buf.push(l.slice(cut));
+				i++;
+			}
+			closeList();
+			out.push(codeBlockHtml(buf.join('\n'), info));
+			continue;
+		}
+		if (!list && /^(    |\t)/.test(line)) {
+			const buf = [];
+			while (i < lines.length) {
+				const l = lines[i];
+				if (!l.trim()) { buf.push(''); i++; continue; }
+				if (!/^(    |\t)/.test(l)) break;
+				buf.push(l.replace(/^(    |\t)/, ''));
+				i++;
+			}
+			while (buf.length && buf[buf.length - 1] === '') buf.pop();
+			if (buf.length) {
+				closeList();
+				out.push(codeBlockHtml(buf.join('\n'), ''));
+				continue;
+			}
+		}
+		if (!line.trim()) { closeList(); i++; continue; }
+		if (/^(-{3,}|\*{3,}|_{3,})$/.test(line.trim())) {
+			closeList(); out.push('<hr>'); i++; continue;
+		}
+		const m = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+		if (m) {
+			closeList();
+			let lv = m[1].length;
+			const rawText = m[2];
+			const plain = rawText.replace(/[*_`~\[\]]/g, '').trim();
+			if (lv === 1 && !title) {
+				title = plain;
+				titleHtml = inline(rawText, base);
+				i++;
+				continue;
+			}
+			if (lv === 1) lv = 2;
+			const hid = docId + '-h' + (hCount++);
+			headings.push({ level: lv, text: plain, id: hid });
+			out.push('<h' + lv + ' id="' + hid + '">' + inline(rawText, base) + '</h' + lv + '>');
+			i++;
+			continue;
+		}
+		if (/^>\s?/.test(line)) {
+			const buf = [];
+			while (i < lines.length && /^>\s?/.test(lines[i])) {
+				buf.push(lines[i++].replace(/^>\s?/, ''));
+			}
+			closeList();
+			out.push('<blockquote>' +
+				buf.map(l => inline(l, base)).join('<br>') + '</blockquote>');
+			continue;
+		}
+		if (/\|/.test(line) && i + 1 < lines.length &&
+			/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i + 1])) {
+			const cells = r => r.replace(/^\s*\|/, '').replace(/\|\s*$/, '')
+				.split('|').map(c => c.trim());
+			const head = cells(line);
+			i += 2;
+			let rows = '';
+			while (i < lines.length && /\|/.test(lines[i])) {
+				rows += '<tr>' + cells(lines[i++])
+					.map(c => '<td>' + inline(c, base) + '</td>').join('') + '</tr>';
+			}
+			closeList();
+			out.push('<table><thead><tr>' +
+				head.map(c => '<th>' + inline(c, base) + '</th>').join('') +
+				'</tr></thead><tbody>' + rows + '</tbody></table>');
+			continue;
+		}
+		const lm = line.match(/^\s*([-*+]|\d+\.)\s+(.*)$/);
+		if (lm) {
+			const type = /\d/.test(lm[1]) ? 'ol' : 'ul';
+			if (list !== type) { closeList(); out.push('<' + type + '>'); list = type; }
+			out.push('<li>' + inline(lm[2], base) + '</li>');
+			i++;
+			continue;
+		}
+		const buf = [];
+		while (i < lines.length && lines[i].trim() &&
+			!/^(```|>|#{1,6}\s|[-*+]\s|\d+\.\s)/.test(lines[i]) &&
+			!/^(-{3,}|\*{3,})$/.test(lines[i].trim())) {
+			buf.push(lines[i++]);
+		}
+		closeList();
+		if (!buf.length) buf.push(lines[i++]);
+		out.push('<p>' + buf.map(l => inline(l, base)).join('<br>') + '</p>');
+	}
+	closeList();
+	return {
+		title: title || label,
+		titleHtml: titleHtml || esc(title || label),
+		body: out.join('\n'),
+		headings,
+		raw: canonRaw || raw,
+		source: md
+	};
+}
+const loadedSrc = new Set();
+const logEntries = [];
+function logLine(msg) {
+	const d = new Date();
+	const pad = n => String(n).padStart(2, '0');
+	const t = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+	logEntries.push('[' + t + '] ' + msg);
+	if (logEntries.length > 300) logEntries.splice(0, logEntries.length - 300);
+	if (logOpen()) renderLog();
+}
+function renderLog() {
+	if (!logEntries.length) {
+		logPage.innerHTML = '<p class="log-empty">暂无日志</p>';
+		return;
+	}
+	logPage.innerHTML = logEntries
+		.map(s => '<div class="log-line">' + esc(s) + '</div>')
+		.join('');
+	logPage.scrollTop = logPage.scrollHeight;
+}
+
+function openLog() {
+	renderLog();
+	logPage.classList.add('show');
+	logPage.setAttribute('aria-hidden', 'false');
+	if (isLandscape()) menuBtn.classList.add('open');
+	syncPageLayer();
+}
+function closeLog() {
+	logPage.classList.remove('show');
+	logPage.setAttribute('aria-hidden', 'true');
+	if (isLandscape()) menuBtn.classList.remove('open');
+	syncPageLayer();
+}
+function logOpen() { return logPage.classList.contains('show'); }
+function syncPageLayer() {
+	const on = logOpen() || rawOpen();
+	pageLayer.classList.toggle('show', on);
+	pageLayer.setAttribute('aria-hidden', on ? 'false' : 'true');
+}
+mdStatus.addEventListener('click', openLog);
+let loadingTimer = 0;
+function startLoadingAnim() {
+	let n = 0;
+	mdStatus.classList.add('loading');
+	const tick = () => {
+		mdStatus.textContent = '载入中' + '.'.repeat(n);
+		n = (n + 1) % 7;
+	};
+	tick();
+	clearInterval(loadingTimer);
+	loadingTimer = setInterval(tick, 220);
+}
+function stopLoadingAnim() {
+	clearInterval(loadingTimer);
+	loadingTimer = 0;
+	mdStatus.classList.remove('loading');
+	mdStatus.textContent = '日志';
+}
+function mirrorCandidates(raw) {
+	const m = raw.match(/^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/);
+	if (!m) return [raw];
+	const [, user, repo, branch, path] = m;
+	const gh = user + '/' + repo + '/' + branch + '/' + path;
+	return [
+		'https://cdn.jsdelivr.net/gh/' + user + '/' + repo + '@' + branch + '/' + path,
+		'https://fastly.jsdelivr.net/gh/' + user + '/' + repo + '@' + branch + '/' + path,
+		'https://raw.gitmirror.com/' + gh,
+		'https://ghproxy.net/https://raw.githubusercontent.com/' + gh,
+		'https://gh-proxy.com/https://raw.githubusercontent.com/' + gh,
+		'https://ghfast.top/https://raw.githubusercontent.com/' + gh,
+		raw
+	];
+}
+async function fetchOne(url, ms) {
+	const ctl = typeof AbortController ? new AbortController() : null;
+	const timer = ctl ? setTimeout(() => ctl.abort(), ms) : 0;
+	try {
+		const res = await fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+		if (!res.ok) throw new Error('HTTP ' + res.status);
+		const text = await res.text();
+		if (!text.trim()) throw new Error('空内容');
+		return text;
+	} finally {
+		if (timer) clearTimeout(timer);
+	}
+}
+async function fetchWithMirrors(raw) {
+	let lastErr;
+	for (const url of mirrorCandidates(raw)) {
+		const host = url.replace(/^https?:\/\//, '').split('/')[0];
+		try {
+			const text = await fetchOne(url, 7000);
+			logLine('命中镜像：' + host);
+			return { text, base: url };
+		} catch (e) {
+			lastErr = e;
+			const why = e && e.name === 'AbortError' ? '超时' : (e && e.message) || '失败';
+			logLine('镜像失败：' + host + ' · ' + why);
+		}
+	}
+	throw lastErr || new Error('所有镜像均失败');
+}
+function lastSegment(url) {
+	const clean = String(url || '').split('#')[0].split('?')[0];
+	const seg = clean.slice(clean.lastIndexOf('/') + 1);
+	try { return decodeURIComponent(seg) || clean; } catch (e) { return seg || clean; }
+}
+async function fetchDoc(raw, label) {
+	const { text, base } = await fetchWithMirrors(raw);
+	const lang = codeLangOf(raw);
+	const doc = lang
+		? codeToDoc(text, lang, lastSegment(raw), base, raw)
+		: mdToDoc(text, base, label, raw);
+	docs.push(doc);
+	loadedSrc.add(raw);
+	return doc;
+}
+async function openMdLink(url) {
+	const clean = String(url).split('#')[0];
+	const raw = toRaw(clean);
+	const label = srcLabel(raw);
+	const exist = docs.findIndex(d => d.raw === raw);
+	if (exist >= 0) { showDoc(exist, false); return; }
+	toast('正在载入 ' + label + ' …', 8000);
+	logLine('正在载入 ' + label + ' …');
+	try {
+		await fetchDoc(raw, label);
+		renderList();
+		showDoc(docs.length - 1, false);
+		toast('已载入 ' + (docs[docs.length - 1].title || label));
+	} catch (e) {
+		toast('载入失败：' + e.message, 3000);
+		logLine('载入失败：' + label + ' · ' + e.message);
+		window.open(clean, '_blank');
+	}
+}
+function copyText(text) {
+	if (navigator.clipboard && navigator.clipboard.writeText) {
+		return navigator.clipboard.writeText(text)
+			.then(() => true)
+			.catch(() => fallbackCopy(text));
+	}
+	return Promise.resolve(fallbackCopy(text));
+}
+function fallbackCopy(text) {
+	const ta = document.createElement('textarea');
+	ta.value = text;
+	ta.setAttribute('readonly', '');
+	ta.style.position = 'fixed';
+	ta.style.top = '-1000px';
+	document.body.appendChild(ta);
+	ta.select();
+	let ok = false;
+	try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+	document.body.removeChild(ta);
+	return ok;
+}
+content.addEventListener('click', e => {
+	const btn = e.target.closest('.code-copy');
+	if (!btn) return;
+	e.preventDefault();
+	e.stopPropagation();
+	const code = btn.closest('.code-block') && btn.closest('.code-block').querySelector('pre code');
+	if (!code) return;
+	copyText(code.textContent).then(ok => {
+		if (!ok) { toast('复制失败'); return; }
+		btn.textContent = '已复制';
+		btn.classList.add('done');
+		setTimeout(() => {
+			btn.textContent = '复制';
+			btn.classList.remove('done');
+		}, 1200);
+	});
+});
+content.addEventListener('click', e => {
+	const a = e.target.closest('a');
+	if (!a) return;
+	const href = a.getAttribute('href') || '';
+	if (!isMdUrl(href)) return;
+	e.preventDefault();
+	closeDrawer();
+	openMdLink(href);
+});
+async function loadMd(text) {
+	const urls = text.split(/[\s,，;；]+/).map(s => s.trim()).filter(Boolean);
+	if (!urls.length) { logLine('没有可载入的链接'); return; }
+	mdLoad.disabled = true;
+	startLoadingAnim();
+	const added = [];
+	for (const u of urls) {
+		const raw = toRaw(u);
+		const label = srcLabel(raw);
+		if (loadedSrc.has(raw)) { logLine('已载入过：' + label); continue; }
+		logLine('正在载入 ' + label + ' …');
+		try {
+			await fetchDoc(raw, label);
+			added.push(label);
+		} catch (e) {
+			logLine('载入失败：' + label + ' · ' + e.message +
+				'（私有仓库或网络被拦时无法跨域读取）');
+		}
+	}
+	mdLoad.disabled = false;
+	stopLoadingAnim();
+	mdInput.value = '';
+	if (!added.length) return;
+	renderList();
+	logLine('已载入 ' + added.length + ' 篇');
+	showDoc(docs.length - 1, false);
+	closeDrawer();
+}
+mdLoad.addEventListener('click', () => loadMd(mdInput.value));
+pickFile.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async () => {
+	const files = Array.from(fileInput.files || []);
+	if (!files.length) return;
+	let ok = 0;
+	const lastNames = [];
+	for (const f of files) {
+		try {
+			const text = await f.text();
+			const label = f.name.replace(/\.[^.]+$/, '');
+			const lang = codeLangOf(f.name);
+			const plain = !lang && isTextFile(f.name);
+			const doc = (lang || plain)
+				? codeToDoc(text, lang || 'plain', f.name, '', 'local:' + f.name + ':' + Date.now())
+				: mdToDoc(text, '', label);
+			doc.raw = 'local:' + f.name + ':' + Date.now() + ':' + ok;
+			docs.push(doc);
+			ok++;
+			lastNames.push(doc.title || label);
+		} catch (e) {
+			toast('读取失败：' + f.name + '\n' + e.message, 3000);
+		}
+	}
+	fileInput.value = '';
+	if (!ok) return;
+	renderList();
+	showDoc(docs.length - 1, false);
+	closeDrawer();
+	toast(ok === 1 ? '已载入 ' + lastNames[0] : '已载入 ' + ok + ' 个文件');
+});
+function openRaw() {
+	const d = docs[currentDoc];
+	if (!d || !d.source) { toast('无原文'); return; }
+	rawPage.innerHTML = '<pre>' + esc(d.source) + '</pre>';
+	rawPage.classList.add('show');
+	rawPage.setAttribute('aria-hidden', 'false');
+	rawPage.scrollTop = 0;
+	if (isLandscape()) menuBtn.classList.add('open');
+	syncPageLayer();
+
+	clearMenuInline();
+	setMenuHidden(true);
+	document.body.style.overflow = 'hidden';
+	document.documentElement.style.overflow = 'hidden';
+}
+function closeRaw() {
+	rawPage.classList.remove('show');
+	rawPage.setAttribute('aria-hidden', 'true');
+	if (isLandscape()) menuBtn.classList.remove('open');
+	syncPageLayer();
+	document.body.style.overflow = '';
+	document.documentElement.style.overflow = '';
+	setMenuHidden((window.scrollY || 0) > 40);
+}
+function rawOpen() { return rawPage.classList.contains('show'); }
+document.addEventListener('click', e => {
+	const t = e.target;
+	if (!t || !t.closest) return;
+	if (t.closest('button, a, input, textarea')) return;
+	if (!t.closest('.reader')) return;
+	if (drawer.classList.contains('open') || logOpen() || rawOpen()) return;
+	if (isLandscape()) {
+		if (t.closest('.content h1')) openRaw();
+		return;
+	}
+	const top = content.getBoundingClientRect().top;
+	if (e.clientY > top - 4 || e.clientY < 0) return;
+	openRaw();
+});
+rawPage.addEventListener('click', e => {
+	if (e.clientY < 96) closeRaw();
+});
+(function fitWideViewport() {
+	const meta = document.querySelector('meta[name="viewport"]');
+	if (meta) {
+		meta.setAttribute('content',
+			'width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover');
+	}
+	const dw = Math.min(screen.width || 0, screen.height || 0);
+	const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+	if (dw && vw > 700 && vw > dw * 1.3) {
+		document.documentElement.style.zoom = (dw / vw).toFixed(3);
+	}
+})();
+(function confineSelection() {
+	const BLOCK = 'p, li, pre, blockquote, td, th, h1, h2, h3, h4, h5, h6';
+	let locking = false;
+	const blockOf = node => {
+		if (!node) return null;
+		const el = node.nodeType === 1 ? node : node.parentElement;
+		return el ? el.closest(BLOCK) : null;
+	};
+	document.addEventListener('selectionchange', () => {
+		if (locking) return;
+		const sel = window.getSelection();
+		if (!sel || !sel.rangeCount || sel.isCollapsed) return;
+		const a = sel.anchorNode;
+		const f = sel.focusNode;
+		if (!a || !f || !content.contains(a)) return;
+		const ab = blockOf(a);
+		const fb = blockOf(f);
+		if (!ab || !fb || ab === fb) return;
+		const range = document.createRange();
+		const forward = (a.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+		try {
+			if (forward) {
+				range.setStart(a, sel.anchorOffset);
+				range.setEnd(ab, ab.childNodes.length);
+			} else {
+				range.setStart(ab, 0);
+				range.setEnd(a, sel.anchorOffset);
+			}
+		} catch (e) {
+			return;
+		}
+		locking = true;
+		sel.removeAllRanges();
+		sel.addRange(range);
+		locking = false;
+	});
+})();
+renderList();
+syncLandscape();
+if (typeof LANDSCAPE_MQ.addEventListener === 'function') {
+	LANDSCAPE_MQ.addEventListener('change', syncLandscape);
+} else if (typeof LANDSCAPE_MQ.addListener === 'function') {
+	LANDSCAPE_MQ.addListener(syncLandscape);
+}
+if (docs.length) showDoc(0, false);
+else showEmpty();
+</script>
+</body>
+</html>
